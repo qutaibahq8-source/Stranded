@@ -1,48 +1,84 @@
-// Loads the Blender-made GLB models that the build step embeds as base64.
+// Loads every GLB listed in the build manifest (web/assets/**, copied to dist/assets/**).
+// Models are addressed by their path without extension: 'plane', 'cc0/boulder_01', 'veg/palm_a', ...
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import EMBEDDED from './generated/assets_embedded.js';
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import MANIFEST from './generated/asset_manifest.js';
 
+export const ASSET_BASE = 'assets/';
+export const MANIFEST_DATA = MANIFEST;
 const cache = new Map();
+let maxAniso = 8;
+export function setMaxAnisotropy(n) { maxAniso = n || 8; }
 
-function b64ToArrayBuffer(b64) {
-  const bin = atob(b64);
-  const len = bin.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes.buffer;
+// fetch a file, reporting bytes as they arrive
+export async function fetchBytes(rel, onBytes) {
+  const res = await fetch(ASSET_BASE + rel);
+  if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
+  if (!res.body || !res.body.getReader) { const b = await res.arrayBuffer(); onBytes?.(b.byteLength); return b; }
+  const reader = res.body.getReader();
+  const chunks = []; let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); n += value.byteLength; onBytes?.(value.byteLength);
+  }
+  const out = new Uint8Array(n); let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.byteLength; }
+  return out.buffer;
 }
 
+// decode an image file from the asset folder into an ImageBitmap (no premultiply, no colour conversion)
+export async function fetchBitmap(rel, onBytes, opts = {}) {
+  const buf = await fetchBytes(rel, onBytes);
+  const type = rel.endsWith('.png') ? 'image/png' : rel.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+  return createImageBitmap(new Blob([buf], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: opts.flipY ? 'flipY' : 'none', ...(opts.size ? { resizeWidth: opts.size, resizeHeight: opts.size, resizeQuality: 'high' } : {}) });
+}
+
+function prepare(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      if (m.transparent && m.alphaTest === 0) m.depthWrite = false;
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) m[k].anisotropy = maxAniso;
+    }
+  });
+}
+
+// Loads all models. onProgress(fraction, label) is driven by bytes received.
+// `extraBytes` lets the caller reserve part of the bar for textures it loads afterwards.
 export async function loadAssets(onProgress) {
   const loader = new GLTFLoader();
-  const names = Object.keys(EMBEDDED);
-  let done = 0;
-  for (const name of names) {
-    try {
-      const gltf = await new Promise((resolve, reject) => loader.parse(b64ToArrayBuffer(EMBEDDED[name]), '', resolve, reject));
-      const root = gltf.scene;
-      root.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of mats) {
-            if (!m) continue;
-            if (m.transparent || m.opacity < 1) { m.depthWrite = false; }
-            if (m.map) m.map.anisotropy = 4;
-          }
-        }
-      });
-      cache.set(name, root);
-    } catch (e) {
-      console.warn('[assets] failed to parse', name, e);
+  const items = MANIFEST.models;
+  const total = items.reduce((a, it) => a + it.bytes, 0) || 1;
+  let got = 0; let last = '';
+  const report = () => onProgress?.(got / total, `${last} · ${(got / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`);
+  const queue = items.slice();
+  const worker = async () => {
+    while (queue.length) {
+      const it = queue.shift();
+      try {
+        const buf = await fetchBytes(it.url, (n) => { got += n; last = it.name.split('/').pop().replace(/_/g, ' '); report(); });
+        const base = ASSET_BASE + it.url.slice(0, it.url.lastIndexOf('/') + 1);
+        const gltf = await new Promise((resolve, reject) => loader.parse(buf, base, resolve, reject));
+        const root = gltf.scene;
+        root.userData.animations = gltf.animations || [];
+        prepare(root);
+        cache.set(it.name, root);
+      } catch (e) {
+        console.warn('[assets] failed to load', it.name, e);
+      }
     }
-    done++;
-    onProgress?.(done / Math.max(1, names.length), name);
-    // yield so the loading bar can paint
-    await new Promise((r) => setTimeout(r, 0));
-  }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
+
+export function assetNames(prefix = '') { return [...cache.keys()].filter((k) => k.startsWith(prefix)); }
+export function assetAnimations(name) { return cache.get(name)?.userData.animations || []; }
 
 export function hasAsset(name) { return cache.has(name); }
 
@@ -60,6 +96,16 @@ export function cloneAssetUnique(name) {
   obj.traverse((o) => {
     if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
   });
+  return obj;
+}
+
+// Clone for skinned / animated models (rebinds skeletons). Materials stay shared unless `unique`.
+export function cloneSkinned(name, unique = false) {
+  const src = cache.get(name);
+  if (!src) return null;
+  const obj = skeletonClone(src);
+  obj.userData.animations = src.userData.animations || [];
+  if (unique) obj.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); });
   return obj;
 }
 

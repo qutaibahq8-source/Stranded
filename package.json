@@ -7,7 +7,7 @@
   "scripts": {
     "assets": "python blender/build_assets.py",
     "build": "node tools/build.mjs",
-    "serve": "npx http-server dist -p 8080 -c-1"
+    "serve": "node tools/serve.mjs 8080"
   },
   "dependencies": {
     "three": "0.160.0"

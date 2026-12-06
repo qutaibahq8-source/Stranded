@@ -7,7 +7,7 @@ import * as DATA from './data.js';
 import { ITEMS, POIS, PLANE_PARTS, OBJECTIVES, WORLD, DEFAULT_SETTINGS, QUALITY_PRESETS, DIFFICULTIES } from './data.js';
 import { createUI } from './ui/ui.js';
 import { AudioEngine } from './audio.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, setMaxAnisotropy } from './assets.js';
 import { heightAt, normalAt, waterLevelAt, surfaceAt, LAVA } from './world/heightfield.js';
 import { Terrain } from './world/terrain.js';
 import { SkySystem } from './world/sky.js';
@@ -212,7 +212,8 @@ bus.on('ui:resetSettings', () => { applySettings({ ...DEFAULT_SETTINGS, difficul
 // ---------------------------------------------------------------- boot
 async function boot() {
   const prog = (a, b) => (p, label) => ui.setLoading(a + (b - a) * clamp(p || 0, 0, 1), label);
-  await loadAssets((p, name) => prog(0.03, 0.22)(p, `Loading ${name}`));
+  setMaxAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  await loadAssets((p, label) => prog(0.03, 0.4)(p, `Loading ${label}`));
 
   const terrain = new Terrain(scene);
   await terrain.build(prog(0.22, 0.5));

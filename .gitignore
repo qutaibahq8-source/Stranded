@@ -6,3 +6,4 @@ blender/__pycache__/
 __pycache__/
 *.blend1
 .DS_Store
+assets_src/
