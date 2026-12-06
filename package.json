@@ -1,0 +1,18 @@
+{
+  "name": "stranded",
+  "version": "1.0.0",
+  "private": true,
+  "description": "STRANDED - a survival game. Crash-landed on a volcanic island in the South Pacific.",
+  "type": "module",
+  "scripts": {
+    "assets": "python blender/build_assets.py",
+    "build": "node tools/build.mjs",
+    "serve": "npx http-server dist -p 8080 -c-1"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.20.2"
+  }
+}

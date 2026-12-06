@@ -1,0 +1,112 @@
+# STRANDED — Architecture & Contracts
+
+Single source of truth for every module. If code and this file disagree, fix one of them.
+
+## Layout
+
+```
+stranded/
+  blender/build_assets.py   Blender (bpy 5.3, headless) script: models every asset, exports GLB + FBX
+  web/assets/*.glb          Game-ready models (written by the Blender script)
+  unreal_export/*.fbx       Same models as FBX for importing into Unreal Engine 5
+  web/js/                   Game source (ES modules, bundled by esbuild)
+    main.js                 Boot, renderer, state machine, main loop
+    data.js                 Items, recipes, POIs, parts, settings defaults (shared)
+    events.js               Event bus (shared)
+    audio.js                Procedural Web Audio engine (no audio files)
+    ui/ui.js                All DOM UI: menus, settings, HUD, inventory, map, subtitles
+    ui/ui.css               UI styles (imported as text by esbuild)
+    ui/icons.js             Inline SVG item & HUD icons
+    ...                     world/, player, ai, plane, cutscene, fx, etc.
+  tools/build.mjs           Bundles everything into dist/index.html (standalone) and dist/stranded.html (artifact)
+```
+
+Run: `npm run assets` (Blender) then `npm run build`. Blender runs headless through the `bpy` module: use Python 3.13 with `pip install bpy==5.3.0`.
+
+## Conventions
+
+- Meters. Three.js world: +X east, -Z north, +Y up. Sea level y = 0.
+- Heading/bearing in radians: 0 = north (-Z), clockwise positive (east = +PI/2).
+- GLB models: Blender is Z-up; export with `export_yup=True`. Model **front faces Blender -Y**, which becomes **glTF/Three.js +Z**.
+- Every module imports `bus` from `events.js` for cross-module events.
+
+## Blender assets (`web/assets/<name>.glb`, FBX copies in `unreal_export/`)
+
+| file | contents / required node names |
+|---|---|
+| plane.glb | Single-engine high-wing floatplane (fictional "Coral Air Charters", reg N472SR). Wingspan 14.6 m, length 9.5 m. Origin = center between float keels at float bottom. Nodes: `fuselage`, `wing_l`, `wing_r`, `strut_l`, `strut_r`, `stab_h`, `fin`, `part_rudder` (origin on hinge line), `part_aileron_l` (origin on hinge), `aileron_r`, `engine` (visible engine block), `part_cowling`, `part_propeller` (origin at hub, spins about local +Z), `part_fuel_pump`, `part_magneto`, `part_battery`, `float_l`, `float_r`, `float_struts`, `cockpit_glass` (transparent), `interior`, `nav_light_l` (red emissive), `nav_light_r` (green emissive), `exhaust` (empty/node at exhaust outlet), `cockpit_cam` (empty at pilot eye point) |
+| smuggler.glb | 1.8 m humanoid, origin between feet, facing +Z. Segmented rigid parts in a hierarchy, each node origin at its joint: `hips` > `spine` > `chest` > `neck` > `head`; `chest` > `upper_arm_l` > `forearm_l` > `hand_l` (same for `_r`); `hips` > `thigh_l` > `shin_l` > `foot_l` (same for `_r`). Materials named `skin`, `shirt`, `pants`, `vest`, `boots`, `bandana`, `gear`. Empty `hand_r_socket` under `hand_r` for the weapon. |
+| boar.glb | Wild boar ~1.4 m long. Nodes `body`, `head`, `leg_fl`, `leg_fr`, `leg_bl`, `leg_br` (origins at hip joints). Facing +Z. |
+| crab.glb | Coconut crab ~0.4 m. Facing +Z. |
+| rifle.glb, pistol.glb, hatchet.glb, spear.glb, bow.glb, torch.glb | First-person tools/weapons at real scale. Origin at the grip, pointing +Z. Empty `muzzle` at barrel tip (guns), `flame` at torch head. Rifle has separate `magazine` node. |
+| palm_a.glb, palm_b.glb | Coconut palms (11–14 m), curved trunks, fronds, coconut cluster node `coconuts`. ≤ 2500 tris each. |
+| tree_broadleaf.glb | Jungle canopy tree ~16 m. ≤ 3000 tris. |
+| bush.glb, fern.glb | Understory plants. ≤ 600 tris. |
+| crate.glb, barrel.glb, jerrycan.glb, workbench.glb, generator.glb, tent.glb | Props. |
+| shack.glb, dock.glb, speedboat.glb, bunker.glb, lighthouse.glb, watchtower.glb, fuel_tank.glb | Structures. |
+
+Materials: Principled BSDF only (base color, metallic, roughness, emission, alpha) so they survive glTF. No image textures unless generated and packed (keep each GLB small; total < 6 MB).
+
+## Audio API (`web/js/audio.js`)
+
+```js
+export class AudioEngine {
+  init()                                  // call from a user gesture; safe to call twice; no-op without Web Audio
+  get ready()                             // true once context is running
+  setVolumes({ master, music, sfx, ambience })   // 0..1 each
+  setListener(pos, forward, up)           // THREE.Vector3-likes, every frame
+  setAmbience({ wind, rain, ocean, jungle, storm, cave, underwater })  // 0..1 targets, smoothed internally
+  play(name, { position, volume = 1, pitch = 1, distance = 30 } = {}) // one-shot; position optional (2D if absent)
+  startLoop(name, opts) -> { setVolume(v), setPitch(p), setPosition(v3), setParam(k, v), stop(fadeSec) }
+  setMusic(state)                         // 'menu' | 'explore' | 'tension' | 'combat' | 'storm' | 'victory' | 'none'
+  duck(amount = 0.5, seconds = 1)         // temporarily lower music/ambience (cutscene dialog, explosions)
+  suspend() / resume()
+}
+```
+One-shots: `thunder`, `thunder_far`, `gunshot_rifle`, `gunshot_pistol`, `gunshot_far`, `bow_release`, `arrow_hit`, `bullet_impact`, `bullet_whiz`, `ricochet`, `footstep_sand`, `footstep_grass`, `footstep_rock`, `footstep_wood`, `footstep_water`, `swing`, `hit_wood`, `hit_stone`, `hit_flesh`, `hit_metal`, `pickup`, `craft`, `eat`, `drink`, `bandage`, `hurt`, `death`, `splash_small`, `splash_big`, `explosion`, `metal_creak`, `metal_tear`, `reload`, `empty_click`, `repair`, `ui_hover`, `ui_click`, `ui_back`, `ui_open`, `objective`, `heartbeat`, `enemy_alert`, `boar_grunt`, `boar_squeal`, `crab_click`, `jump`, `land`, `gasp`, `fire_ignite`, `engine_start`, `engine_sputter`, `wave_crash`.
+Loops: `engine` (params `rpm` 0..1, `throttle` 0..1), `campfire`, `torch`, `waterfall`, `lava`, `generator`, `rain_on_metal`, `wind_cockpit`.
+
+## UI API (`web/js/ui/ui.js`)
+
+`export function createUI({ root, bus, settings, data })` returns the object below. `root` is `#ui-root` (absolutely positioned over the canvas). The UI owns all DOM, injects its own `<style>` (CSS imported as text: `import css from './ui.css'`), and never touches Three.js.
+
+Methods the game calls:
+```js
+ui.showScreen(name)        // 'loading' | 'title' | 'game' | 'pause' | 'settings' | 'controls' | 'credits' | 'death' | 'ending' | 'none'
+ui.setLoading(progress, text)        // 0..1
+ui.setHasSave(bool)                  // shows Continue on the title screen
+ui.updateHUD(s)                      // every frame; throttle DOM writes internally
+//   s = { health, stamina, food, water, oxygen (0..100), underwater (bool), heat (0..1),
+//         heading (rad), markers: [{ id, label, bearing (rad), distance (m), kind: 'objective'|'poi'|'plane'|'enemy' }],
+//         clock: { day, hours, minutes }, ammo: { mag, reserve } | null, weaponName,
+//         hotbar: [ { id, count, durability (0..1)|null } | null ] x6, activeSlot (0..5 | -1),
+//         crosshair: 'default' | 'hit' | 'aim' | 'none', interact: { text, key } | null,
+//         progress: { label, value (0..1) } | null,  // gathering/crafting/repair progress bar
+//         fps, stealth (0..1 how visible you are), bossBar: { name, value } | null }
+ui.notify(text, kind = 'info', icon = null)   // kind: 'item' | 'info' | 'warn' | 'objective' | 'discovery'
+ui.subtitle(speaker, text, seconds = 4)       // speaker may be null; respects settings.subtitles
+ui.setObjectives([{ id, label, done, progress: '2/7' | null, sub: [{ label, done }] | null }])
+ui.damage(intensity 0..1, dirRad | null)      // red vignette + directional indicator
+ui.openInventory(model)    // model = { slots: [ { id, count, durability|null } | null ] x24, recipes: [ { id, outId, outCount, cost: {id:n}, canCraft, station, stationOk } ], equippedSlot }
+ui.refreshInventory(model) // same shape, while open
+ui.openMap(model)          // model = { image: HTMLCanvasElement (top-down island render), worldSize, player: { x, z, heading }, pois: [ { id, name, x, z, discovered, objective, done } ], plane: { x, z } }
+ui.closeOverlays()
+ui.isOverlayOpen()         // inventory/map/pause/settings open?
+ui.showDeath(cause)        // "Shot by a smuggler", "Drowned", "Starved"...
+ui.showEnding(stats)       // stats = { days, timePlayed (s), smugglersKilled, partsFound, distanceWalked (m), deaths }
+ui.fade(toOpacity, seconds) -> Promise   // full-screen black fade layer
+ui.letterbox(on, seconds = 0.8)          // cinematic bars
+ui.titleCard(lines, seconds) -> Promise   // centered cutscene text (location/time cards)
+ui.flightHUD(s | null)     // s = { airspeed (kt), altitude (ft), heading (rad), throttle 0..1, vs (fpm), exitDistance (m), warning: string|null }
+ui.setSettings(settings)   // re-render settings panel values
+```
+
+Events the UI emits on `bus`:
+```
+'ui:newGame'        { difficulty }      'ui:continue'     'ui:resume'      'ui:quitToTitle'
+'ui:saveGame'       'ui:settingsChanged' { settings (full object) }       'ui:resetSettings'
+'ui:craft'          { recipeId }        'ui:useSlot'      { slot }         'ui:dropSlot' { slot }
+'ui:moveSlot'       { from, to }        'ui:selectHotbar' { slot }         'ui:respawn'
+'ui:endingDone'     'ui:overlayClosed'  'ui:skipCutscene' 'ui:sound' { name }  // ui sounds -> audio
+```
+The UI handles its own keys while an overlay is open (Esc closes overlay; Tab closes inventory; M closes map). The game opens them.

@@ -1,0 +1,8 @@
+node_modules/
+# build outputs: regenerate with `npm run build`
+web/js/generated/
+dist/stranded.html
+blender/__pycache__/
+__pycache__/
+*.blend1
+.DS_Store

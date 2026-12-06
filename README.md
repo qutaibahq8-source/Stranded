@@ -1,0 +1,83 @@
+# STRANDED
+
+A storm tears your floatplane apart over the South Pacific and you go down in the lagoon of Ashfall Island, a remote volcano. Armed smugglers from the Red Tide crew have already stripped the wreck. Survive, take back the seven missing parts, refuel, repair the plane and fly out past the reef.
+
+The game runs in any desktop browser with WebGL 2. It's built with Three.js, and every 3D model was made in Blender. The same models are also exported as FBX for Unreal Engine 5.
+
+## Play
+
+Open `dist/index.html` in Chrome, Edge or Firefox. It's one self-contained file, so no server or install is needed. Use a mouse and keyboard and turn the sound on.
+
+| Action | Keys |
+| --- | --- |
+| Move / sprint / crouch / jump | W A S D · Shift · C or Ctrl · Space |
+| Look | Mouse (click the game to capture it) |
+| Interact, search, pick up, install | E |
+| Attack / aim | Left mouse / right mouse |
+| Reload / quick use | R / F |
+| Hotbar | 1–6 or mouse wheel · Q holsters |
+| Inventory and crafting / map | Tab or I / M |
+| Pause, save, settings | Esc |
+
+**Flying out:** board the plane once all seven parts are installed and it holds three cans of fuel. Then:
+- Hold **W** for full throttle.
+- Past about 50 kt, raise the nose with **↓** or by moving the mouse up.
+- Bank with **A / D** and use the rudder with **Q / E**.
+- Climb above about 400 ft and leave the island behind.
+
+## Where the parts are
+
+| Part | Location |
+| --- | --- |
+| Engine cowling | Crash lagoon |
+| Rudder | Broken Canopy |
+| Battery | Silver Falls camp |
+| Fuel pump | Bunker 7 |
+| Magneto | The caldera camp |
+| Left aileron | Lighthouse Point |
+| Propeller | Smugglers' Cove, guarded by Silas Rook |
+
+Fuel cans are at the fuel depot, and you need the toolbox from the wreck to install anything.
+
+## What's in it
+
+- **Story:** title screen, difficulty choice, an opening cutscene (storm, lightning strike, Mayday, crash) and an ending flight.
+- **Island:** a 1.6 km map with beaches, jungle, a waterfall gorge, cliffs, a lighthouse, a bunker, a fuel depot, the smugglers' cove and an active caldera.
+- **Systems:**
+  - Day/night cycle and changing weather.
+  - Survival stats: health, hunger, thirst and stamina.
+  - Crafting, campfires and respawn points.
+  - Melee, bow and firearms.
+  - Smuggler AI with stealth, patrols, a sniper and a boss.
+  - Boars and crabs.
+- **Interface:** map and journal notes, settings (graphics, audio, controls, accessibility) and save/continue.
+- **Audio:** fully procedural, with no audio files.
+
+## Build from source
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
+
+`npm run build` embeds the models and bundles the game into `dist/index.html`, a standalone page, and `dist/stranded.html`, the same game as page content for hosting.
+
+To regenerate the models, install Blender's Python module (Python 3.13, `pip install bpy==5.3.0`) and run `npm run assets`. It writes the GLBs to `web/assets/` and the FBX files to `unreal_export/`. Preview renders are in `blender/renders/`.
+
+`node tools/flightsim.mjs` runs a headless check of the flight model.
+
+## Unreal Engine
+
+All 28 models are in `unreal_export/` as FBX, with each object's pivot, scale and forward axis noted. They cover:
+- The plane, whose detachable parts are separate nodes.
+- The smuggler, boar, crab and speedboat.
+- Vegetation, structures, props and weapons.
+
+See `unreal_export/README_UNREAL.md` for import settings. The gameplay code is the browser game. Unreal is a starting point for a port, not a second build.
+
+## Layout
+
+See `ARCHITECTURE.md` for the module map and conventions.
