@@ -88,7 +88,9 @@ export class Player {
     const wantSprint = input.isDown('ShiftLeft') && moving && mz < 0 && !this.crouched && !this.exhausted && !this.aiming;
 
     // ---------- environment ----------
-    const wl = waterLevelAt(this.pos.x, this.pos.z) + (G.water ? G.water.waveHeight(this.pos.x, this.pos.z, G.time, 3) * 0.6 : 0);
+    // follow the rendered swell: same depth-dependent amplitude as the water shader
+    const wl0 = waterLevelAt(this.pos.x, this.pos.z);
+    const wl = wl0 + (G.water ? G.water.waveHeight(this.pos.x, this.pos.z, G.time, Math.max(0, wl0 - heightAt(this.pos.x, this.pos.z))) : 0);
     const ground = G.collision.groundAt(this.pos.x, this.pos.z, this.pos.y);
     const depth = wl - ground;
     const onStruct = ground > heightAt(this.pos.x, this.pos.z) + 0.05;
@@ -210,7 +212,8 @@ export class Player {
     }
 
     // ---------- camera ----------
-    const targetEye = this.swimming ? 1.45 : this.crouched ? CROUCH : STAND;
+    // swimming: head clear of the surface, so the camera never sits on the waterline
+    const targetEye = this.swimming ? 1.75 : this.crouched ? CROUCH : STAND;
     this.eye = damp(this.eye, targetEye, 10, dt);
     const bobTarget = (this.onGround && hspeed > 0.5 && G.settings.headBob) ? Math.min(1, hspeed / 7) : 0;
     this.bobAmt = damp(this.bobAmt, bobTarget, 8, dt);

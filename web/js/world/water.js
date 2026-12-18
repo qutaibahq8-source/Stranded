@@ -420,6 +420,7 @@ export class WaterSystem {
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dFb);
       gl.blitFramebuffer(0, 0, src.width, src.height, 0, 0, src.width, src.height, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sFb);
+      this.refrFresh = true;
     };
     for (const m of [this.ocean, this.pool]) {
       m.onBeforeRender = (r) => { grab(r); m.material.uniforms.uRefrOn.value = this.refrOK ? 1 : 0; };
@@ -476,7 +477,7 @@ export class WaterSystem {
 
   // Wave height at a world point (approximate, used for floating objects and swimming).
   waveHeight(x, z, time, depth = 20) {
-    const amp = mix(0.08, 1.0, sat((depth - 1.5) / 28.5)) * (1 + 3.2 * this.storm);
+    const t = sat((depth - 1.5) / 28.5), amp = mix(0.08, 1.0, t * t * (3 - 2 * t)) * (1 + 3.2 * this.storm) * (this.ocean?.material.uniforms.uWaveScale.value ?? 1);
     let y = 0;
     for (const w of WAVES) {
       const k = (Math.PI * 2) / w[2];

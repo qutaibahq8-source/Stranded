@@ -41,7 +41,7 @@ const GradeShader = {
       col = (col - 0.18) * uContrast + 0.18;
       col *= mix(vec3(1.0), vec3(1.06, 1.0, 0.92), uWarm);
       // underwater: absorb red, tint teal, darken with depth
-      col = mix(col, col * vec3(0.25, 0.75, 0.85) + vec3(0.0, 0.04, 0.06), uUnderwater);
+      col = mix(col, col * vec3(0.35, 0.8, 0.88), uUnderwater);
       // vignette
       vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
       float v = smoothstep(1.15, 0.35, length(d));
@@ -61,6 +61,7 @@ const GradeShader = {
 class ScenePass extends Pass {
   constructor(scene, camera, target) { super(); this.scene = scene; this.camera = camera; this.target = target; this.needsSwap = false; }
   render(renderer) {
+    if (this.water) this.water.refrFresh = false;   // set again if the water copies the opaque depth this frame
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(this.scene, this.camera);
@@ -156,7 +157,7 @@ const AerialShader = {
     uniform sampler2D tColor; uniform sampler2D tDepth;
     uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uCamPos;
     uniform float uFogD; uniform float uFogH; uniform float uMistD; uniform float uMistH; uniform float uUnder; uniform float uOn;
-    uniform sampler2D tClouds; uniform float uCloudsOn; uniform float uDebug; uniform sampler2D tAO; uniform float uAOOn;
+    uniform sampler2D tClouds; uniform float uCloudsOn; uniform float uDebug; uniform sampler2D tAO; uniform float uAOOn; uniform sampler2D tOpaqueDepth; uniform float uWaterMask; uniform vec3 uUnderCol;
     varying vec2 vUv;
     float heightOD(float density, float H, float camY, float dy, float dist) {
       float k = 1.0 / H;
@@ -171,7 +172,12 @@ const AerialShader = {
         vec4 cl = texture2D(tClouds, vUv);
         c.rgb = c.rgb * cl.a + cl.rgb;
       }
-      if (z < 0.9999995 && uAOOn > 0.5) c.rgb *= texture2D(tAO, vUv).r;
+      if (z < 0.9999995 && uAOOn > 0.5) {
+        // no occlusion on the water surface itself: it is in front of the opaque depth the water copied
+        float aoV = texture2D(tAO, vUv).r;
+        if (uWaterMask > 0.5 && texture2D(tOpaqueDepth, vUv).r > z + 1e-7) aoV = 1.0;
+        c.rgb *= aoV;
+      }
       if (z < 0.9999995 && uOn > 0.5) {
         vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
         vp.xyz /= vp.w;
@@ -180,7 +186,7 @@ const AerialShader = {
         vec3 dir = off / max(dist, 1e-4);
         if (uUnder > 0.5) {
           float T = exp(-dist * 0.07);
-          c.rgb = c.rgb * T + vec3(0.004, 0.05, 0.065) * (1.0 - T);
+          c.rgb = c.rgb * T + uUnderCol * (1.0 - T);
         } else {
           float camY = max(uCamPos.y, -20.0);
           float od = heightOD(uFogD, uFogH, camY, off.y, dist) + heightOD(uMistD, uMistH, camY, off.y, dist);
@@ -188,6 +194,8 @@ const AerialShader = {
           c.rgb = c.rgb * T + atmoRadiance(dir) * (1.0 - T);
         }
       }
+      // under water, nothing past the geometry is visible: the open ocean fades to the water's own colour
+      if (z >= 0.9999995 && uUnder > 0.5) c.rgb = uUnderCol;
       if (uDebug > 2.5) c.rgb = vec3(texture2D(tAO, vUv).r);
       else if (uDebug > 1.5) { vec4 cl = texture2D(tClouds, vUv); c.rgb = vec3(1.0 - cl.a, cl.g, 0.0); }
       else if (uDebug > 0.5) c.rgb = z >= 0.9999995 ? vec3(0.0, 1.0, 0.0) : vec3(z > 0.999 ? 1.0 : 0.0, 0.0, 1.0 - z);
@@ -202,8 +210,8 @@ class AerialPass extends Pass {
     this.uniforms = {
       tColor: { value: null }, tDepth: { value: null },
       uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
-      uFogD: { value: 1 / 9000 }, uFogH: { value: 900 }, uMistD: { value: 0 }, uMistH: { value: 40 }, uUnder: { value: 0 }, uOn: { value: 1 },
-      tClouds: { value: null }, uCloudsOn: { value: 0 }, uDebug: { value: 0 }, tAO: { value: null }, uAOOn: { value: 0 },
+      uFogD: { value: 1 / 9000 }, uFogH: { value: 900 }, uMistD: { value: 0 }, uMistH: { value: 40 }, uUnder: { value: 0 }, uUnderCol: { value: new THREE.Vector3(0.004, 0.05, 0.065) }, uOn: { value: 1 },
+      tClouds: { value: null }, uCloudsOn: { value: 0 }, uDebug: { value: 0 }, tAO: { value: null }, uAOOn: { value: 0 }, tOpaqueDepth: { value: null }, uWaterMask: { value: 0 },
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: AerialShader.vertexShader, fragmentShader: AerialShader.fragmentShader, depthTest: false, depthWrite: false });
     this.fsQuad = new FullScreenQuad(this.material);
@@ -221,6 +229,9 @@ class AerialPass extends Pass {
     const ao = this.ao;
     u.uAOOn.value = ao && ao.enabled ? 1 : 0;
     if (ao && ao.enabled) u.tAO.value = ao.texture;
+    const wt = this.water;
+    u.uWaterMask.value = wt && wt.refrFresh ? 1 : 0;
+    if (wt && wt.refrRT) u.tOpaqueDepth.value = wt.refrRT.depthTexture;
     const cl = this.clouds;
     u.uCloudsOn.value = cl && cl.enabled ? 1 : 0;
     if (cl && cl.enabled) u.tClouds.value = cl.texture;
@@ -261,6 +272,7 @@ export class Post {
   setAO(on) { this.ao.enabled = !!on; }
   setSky(sky) { this.aerial.setSky(sky); }
   setClouds(clouds) { this.aerial.clouds = clouds; this.clouds = clouds; const s = this.renderer.getSize(new THREE.Vector2()), pr = this.renderer.getPixelRatio(); clouds.setSize(s.x * pr, s.y * pr); }
+  setWater(water) { this.aerial.water = water; this.renderPass.water = water; }
   setAA(mode) { this.smaa.enabled = mode === 'smaa'; this.fxaa.enabled = mode === 'fxaa'; }
   setBloom(on) { this.bloom.enabled = on; }
   setSize(w, h, pr) {

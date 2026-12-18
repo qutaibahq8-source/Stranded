@@ -2,11 +2,19 @@
 
 A storm tears your floatplane apart over the South Pacific and you go down in the lagoon of Ashfall Island, a remote volcano. Armed smugglers from the Red Tide crew have already stripped the wreck. Survive, take back the seven missing parts, refuel, repair the plane and fly out past the reef.
 
-The game runs in any desktop browser with WebGL 2. It's built with Three.js, and every 3D model was made in Blender. The same models are also exported as FBX for Unreal Engine 5.
+The game runs in any desktop browser with WebGL 2. It's built with Three.js. The models were made or prepared in Blender, and they include photo-scanned rocks, props and weapons from Poly Haven. The original models are also exported as FBX for Unreal Engine 5.
 
 ## Play
 
-Open `dist/index.html` in Chrome, Edge or Firefox. It's one self-contained file, so no server or install is needed. Use a mouse and keyboard and turn the sound on.
+The game streams about 55 MB of models and textures from `dist/assets/`, so it needs a local web server. With [Node.js](https://nodejs.org) installed:
+
+```bash
+npm run serve
+```
+
+Then open http://localhost:8080 in Chrome, Edge or Firefox. Use a mouse and keyboard and turn the sound on.
+
+**Performance:** Settings → Graphics has quality presets (Low to Ultra) plus separate switches for shadows, ambient occlusion, volumetric clouds and render scale. Settings → Display has a frame-rate limit (30 to 240 FPS, or the display's rate) and an FPS counter. If the frame rate drops, lower Render scale first: it's the biggest single saving.
 
 | Action | Keys |
 | --- | --- |
@@ -41,6 +49,13 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
 
 ## What's in it
 
+- **Look:**
+  - Physically based sky and atmosphere, with aerial perspective and eye adaptation.
+  - Ray-marched volumetric clouds that move with the weather.
+  - Refractive water that absorbs light by depth, with real shorelines, surf and a waterfall.
+  - Ambient occlusion, AgX tone mapping and colour grading.
+  - Photoreal palms, jungle trees and ground cover with distance impostors, plus photo-scanned rocks and cliffs.
+  - Animated smugglers, and first-person arms holding scanned weapons.
 - **Story:** title screen, difficulty choice, an opening cutscene (storm, lightning strike, Mayday, crash) and an ending flight.
 - **Island:** a 1.6 km map with beaches, jungle, a waterfall gorge, cliffs, a lighthouse, a bunker, a fuel depot, the smugglers' cove and an active caldera.
 - **Systems:**
@@ -63,7 +78,7 @@ npm install
 npm run build
 ```
 
-`npm run build` embeds the models and bundles the game into `dist/index.html`, a standalone page, and `dist/stranded.html`, the same game as page content for hosting.
+`npm run build` bundles the game into `dist/index.html` and copies every model and texture under `web/assets/` to `dist/assets/`, with a manifest the loader reads. `dist/stranded.html` is the same game as page content for hosting.
 
 To regenerate the models, install Blender's Python module (Python 3.13, `pip install bpy==5.3.0`) and run `npm run assets`. It writes the GLBs to `web/assets/` and the FBX files to `unreal_export/`. Preview renders are in `blender/renders/`.
 
@@ -81,3 +96,12 @@ See `unreal_export/README_UNREAL.md` for import settings. The gameplay code is t
 ## Layout
 
 See `ARCHITECTURE.md` for the module map and conventions.
+
+## Credits
+
+- **Poly Haven** (polyhaven.com, CC0): rocks, cliffs, props, palm and tree bark, rifle, pistol, hatchet and machete. Details are in `web/assets/cc0/CREDITS.md`, `web/assets/veg/CREDITS.md` and `web/assets/weapons/CREDITS.md`.
+- **MakeHuman community** (CC0), assembled with VRM Avatar Maker (MIT): the smugglers' bodies, clothing and hair.
+- **Quaternius**, Universal Animation Library (CC0): idle, aim, shoot, reload, hit and death animations.
+- **three.js examples** (MIT): the walk and run cycles from `Soldier.glb`.
+
+The per-character breakdown is in `web/assets/chars/CREDITS.md`.

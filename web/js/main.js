@@ -28,6 +28,7 @@ import { AIManager } from './ai.js';
 import { Interact } from './interact.js';
 import { Plane, PLANE_HOME } from './plane.js';
 import { Cutscene, WAKE } from './cutscene.js';
+const _underEd = new THREE.Color();
 import { clamp, damp } from './util/noise.js';
 
 const SETTINGS_KEY = 'stranded.settings.v1';
@@ -249,7 +250,7 @@ async function boot() {
   post.setSky(sky);
   G.clouds = new VolumetricClouds(renderer, sky);
   post.setClouds(G.clouds);
-  G.water.enableRefraction(renderer, G.clouds);
+  G.water.enableRefraction(renderer, G.clouds); post.setWater(G.water);
   G.post = post;
   G.inventory = new Inventory(bus);
   G.player = new Player(G);
@@ -668,6 +669,12 @@ function tick(dt) {
   const P = G.player;
   u.uUnderwater.value = st === 'playing' && P.underwater ? 1 : 0;
   post.aerial.uniforms.uUnder.value = u.uUnderwater.value;
+  if (u.uUnderwater.value > 0 && G.water?.ocean) {
+    // in-scattered light under water follows the light reaching the surface (dark at night)
+    const WU = G.water.ocean.material.uniforms;
+    const Ed = _underEd.copy(WU.uSunE.value).multiplyScalar(Math.max(WU.uSunDir.value.y, 0) * (WU.uSunFactor?.value ?? 1)).add(WU.uSkyE.value);
+    post.aerial.uniforms.uUnderCol.value.set(Ed.r * 0.0022, Ed.g * 0.03, Ed.b * 0.034);
+  }
   renderer.toneMappingExposure = clamp(G.settings.brightness, 0.6, 1.6) * G.sky.exposure;
   u.uLowHealth.value = st === 'playing' ? clamp(1 - P.health / 35, 0, 1) : 0;
   u.uDamage.value = Math.max(0, u.uDamage.value - dt * 1.4);
