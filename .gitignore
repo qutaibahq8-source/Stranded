@@ -10,3 +10,4 @@ assets_src/
 tools/vegview/bundle.js
 tools/vegview/impostor_bundle.js
 tools/assetview/bundle.js
+dist-artifact/

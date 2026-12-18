@@ -1,6 +1,8 @@
 // Build: list every asset under web/assets, copy them to dist/assets, bundle the game with esbuild, and write
 //   dist/index.html    — the game page (serve the dist folder: `npm run serve`, or GitHub Pages)
-//   dist/stranded.html — the same page as content only, for the artifact host (published with dist/assets/**)
+//   dist/stranded.html — the same page as content only
+//   dist-artifact/     — the page plus assets for the artifact host, which doesn't serve .glb: each model is
+//                        shipped as base64 text (name.glb.b64.txt) and decoded in the page
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, statSync, rmSync, copyFileSync } from 'node:fs';
 import { join, dirname, relative, extname } from 'node:path';
@@ -79,3 +81,17 @@ ${js}
 writeFileSync(join(dist, 'stranded.html'), `${head}\n${body}\n`);
 writeFileSync(join(dist, 'index.html'), `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`);
 for (const f of ['index.html', 'stranded.html']) console.log(`dist/${f} ${(statSync(join(dist, f)).size / 1024 / 1024).toFixed(2)} MB`);
+
+// 4. artifact-host copy (not committed): same game, models as base64 text
+const art = join(root, 'dist-artifact');
+rmSync(art, { recursive: true, force: true });
+for (const f of files) {
+  const rel = relative(assetsDir, f).split('\\').join('/');
+  const out = join(art, 'assets', rel);
+  mkdirSync(dirname(out), { recursive: true });
+  if (rel.endsWith('.glb')) writeFileSync(out + '.b64.txt', readFileSync(f).toString('base64'));
+  else copyFileSync(f, out);
+}
+writeFileSync(join(art, 'stranded.html'), `${head}\n<script>window.__STRANDED_WRAP = true;</script>\n${body}\n`);
+writeFileSync(join(art, 'index.html'), `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${head}\n</head>\n<body>\n<script>window.__STRANDED_WRAP = true;</script>\n${body}\n</body>\n</html>\n`);
+console.log(`dist-artifact/ ${files.length} files`);

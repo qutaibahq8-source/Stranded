@@ -11,21 +11,37 @@ const cache = new Map();
 let maxAniso = 8;
 export function setMaxAnisotropy(n) { maxAniso = n || 8; }
 
-// fetch a file, reporting bytes as they arrive
-export async function fetchBytes(rel, onBytes) {
-  const res = await fetch(ASSET_BASE + rel);
-  if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
-  if (!res.body || !res.body.getReader) { const b = await res.arrayBuffer(); onBytes?.(b.byteLength); return b; }
+// The artifact host doesn't serve .glb files, so its build ships each model as base64 text (`name.glb.b64.txt`)
+// and sets window.__STRANDED_WRAP. Decoding gives back the same bytes.
+const WRAPPED = typeof window !== 'undefined' && !!window.__STRANDED_WRAP;
+
+async function readAll(res, onBytes, scale = 1) {
+  if (!res.body || !res.body.getReader) { const b = new Uint8Array(await res.arrayBuffer()); onBytes?.(b.byteLength * scale); return b; }
   const reader = res.body.getReader();
   const chunks = []; let n = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value); n += value.byteLength; onBytes?.(value.byteLength);
+    chunks.push(value); n += value.byteLength; onBytes?.(value.byteLength * scale);
   }
   const out = new Uint8Array(n); let o = 0;
   for (const c of chunks) { out.set(c, o); o += c.byteLength; }
-  return out.buffer;
+  return out;
+}
+
+// fetch a file, reporting bytes as they arrive
+export async function fetchBytes(rel, onBytes) {
+  if (WRAPPED && rel.endsWith('.glb')) {
+    const res = await fetch(ASSET_BASE + rel + '.b64.txt');
+    if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
+    const bin = atob(new TextDecoder().decode(await readAll(res, onBytes, 0.75)));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  const res = await fetch(ASSET_BASE + rel);
+  if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
+  return (await readAll(res, onBytes)).buffer;
 }
 
 // decode an image file from the asset folder into an ImageBitmap (no premultiply, no colour conversion)
