@@ -46,6 +46,47 @@ function cliffAt(theta) {
   return clamp(north + west, 0, 1);
 }
 
+// Old lava flows: raised tongues with steep fronts (angle from the peak, half-width, length from the peak, height).
+const FLOWS = [
+  { a: 2.25, w: 26, len: 330, h: 7 },
+  { a: -0.45, w: 20, len: 290, h: 6 },
+];
+
+// Radial drainage on the volcano flanks: meandering V/U channels from zero crossings of noise sampled in
+// (angle, radius) space and stretched along the radius. Big gullies plus finer rills; side slopes stay
+// walkable. The angular seam at +-pi is blended so the pattern wraps.
+function volcanoGullies(x, z, dp, aP) {
+  if (dp < 55 || dp > 440) return 0;
+  let a = aP + 0.12 * N2.noise(x * 0.004, z * 0.004);
+  a = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  const ch = (aa, K, rk, off, wd) => 1 - smoothstep(0.0, wd, Math.abs(N3.noise(aa * K + off, dp * rk + off * 0.37)));
+  const both = (K, rk, off, wd) => {
+    let v = ch(a, K, rk, off, wd);
+    const t = smoothstep(Math.PI - 0.5, Math.PI, a);
+    if (t > 0) v = lerp(v, ch(a - TAU, K, rk, off, wd), t);
+    return v;
+  };
+  const big = both(3.4, 0.0022, 3.1, 0.55), rill = both(7.5, 0.0035, 17.3, 0.45);
+  const depthBig = 9 * smoothstep(55, 150, dp) * (1 - smoothstep(330, 430, dp));
+  const depthRill = 2.2 * smoothstep(70, 160, dp) * (1 - smoothstep(300, 420, dp));
+  return big * big * (3 - 2 * big) * depthBig + rill * depthRill;
+}
+
+// North coast detail: headlands and coves along the cliffs, a varying cliff height, and sea stacks.
+function cliffCoastOffset(theta, cliff) {
+  if (cliff < 0.05) return 0;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  return cliff * (13 * N3.noise(c * 6.5 + 1.7, s * 6.5 - 2.1) + 5 * N1.noise(c * 17 + 4, s * 17));
+}
+const STACKS = [];
+function initStacks() {
+  // [theta, metres offshore, radius, height]
+  for (const [t, off, rad, ht] of [[-1.22, 34, 11, 24], [-1.36, 52, 7, 17], [-1.63, 40, 13, 31], [-1.71, 66, 8, 14], [-1.95, 30, 10, 22], [-2.08, 48, 6, 12], [-2.62, 36, 9, 19]]) {
+    const R = coastRadius(t) + cliffCoastOffset(t, cliffAt(t)) + off;
+    STACKS.push({ x: Math.cos(t) * R, z: Math.sin(t) * R, r: rad, h: ht });
+  }
+}
+
 function distToSegment(px, pz, ax, az, bx, bz) {
   const abx = bx - ax, abz = bz - az;
   const t = clamp(((px - ax) * abx + (pz - az) * abz) / (abx * abx + abz * abz), 0, 1);
@@ -57,9 +98,9 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 export function heightAnalytic(x, z) {
   const r = Math.sqrt(x * x + z * z);
   const theta = Math.atan2(z, x);
-  const R = coastRadius(theta);
-  const d = r / R;                       // 1 at the coastline
   const cliff = cliffAt(theta);
+  const R = coastRadius(theta) + cliffCoastOffset(theta, cliff);
+  const d = r / R;                       // 1 at the coastline
 
   // ---------- land ----------
   const inland = clamp((1 - d) * R, 0, 2000);      // meters from coast
@@ -67,17 +108,24 @@ export function heightAnalytic(x, z) {
   const beach = Math.min(inland, beachW) * lerp(0.045, 2.2, cliff);
   const hillMask = smoothstep(beachW * 0.6, beachW + 70, inland);
   const hills = hillMask * (20 + 26 * N1.fbm(x * 0.0042, z * 0.0042, 5) + 10 * N2.fbm(x * 0.011 + 9, z * 0.011, 3));
-  const plateau = cliff * smoothstep(beachW * 0.2, beachW * 1.6, inland) * 22;
+  // cliff height varies along the coast; the variation fades inland so it can't streak toward the centre
+  const cliffH = 22 + (13 * N2.noise(Math.cos(theta) * 3.1 - 6, Math.sin(theta) * 3.1 + 1) + 5 * N3.noise(Math.cos(theta) * 11, Math.sin(theta) * 11)) * (1 - smoothstep(60, 200, inland));
+  const plateau = cliff * smoothstep(beachW * 0.2, beachW * 1.6, inland) * cliffH;
 
-  // volcano cone
+  // volcano cone: a stratovolcano with lumpy flanks, radial erosion gullies and two old lava tongues
   const px = x - WORLD.peak.x, pz = z - WORLD.peak.z;
   const dp = Math.sqrt(px * px + pz * pz);
+  const aP = Math.atan2(pz, px);
   const coneT = 1 - smoothstep(0, 430, dp);
-  let cone = WORLD.peak.height * Math.pow(coneT, 1.85);
-  // erosion gullies down the flanks
-  const ang = Math.atan2(pz, px) + 0.35 * N2.noise(x * 0.005, z * 0.005);
-  const gully = N3.ridged(Math.cos(ang) * 2.6, Math.sin(ang) * 2.6, 4) * (0.7 + 0.3 * N1.noise(dp * 0.02, 3.7));
-  cone -= gully * 22 * smoothstep(40, 140, dp) * coneT;
+  const lump = 1 + 0.07 * N1.noise(Math.cos(aP) * 1.4 + 5, Math.sin(aP) * 1.4 - 2) + 0.03 * N2.noise(Math.cos(aP) * 4, Math.sin(aP) * 4);
+  let cone = WORLD.peak.height * Math.pow(coneT, 1.85) * (1 + (lump - 1) * smoothstep(60, 180, dp));
+  cone -= volcanoGullies(x, z, dp, aP) * coneT;
+  for (const f of FLOWS) {
+    const lat = angDist(aP, f.a) * dp;                                   // metres sideways from the flow axis
+    const w = f.w * (1 + 0.35 * N1.noise(dp * 0.015, f.a * 7));
+    const along = smoothstep(WORLD.peak.craterRadius + 15, WORLD.peak.craterRadius + 70, dp) * (1 - smoothstep(f.len - 22, f.len, dp + 10 * N2.noise(lat * 0.05, f.a)));
+    cone += f.h * Math.exp(-(lat * lat) / (w * w)) * along;
+  }
   // crater
   const rim = WORLD.peak.craterRadius;
   const craterDepth = 56;
@@ -103,6 +151,24 @@ export function heightAnalytic(x, z) {
   sea -= cliff * 3.5 * (1 - smoothstep(0, 40, outside)) * (1 - beyond);
 
   let h = lerp(sea, land, smoothstep(1.015, 0.985, d));
+  // fallen blocks and talus at the foot of the cliffs
+  if (cliff > 0.2 && outside < 45 && outside > 0) {
+    const talus = gauss(outside - 9, 11) * (1.2 + 2.4 * Math.max(0, N1.noise(x * 0.09, z * 0.09))) + 1.6 * Math.max(0, N3.noise(x * 0.23, z * 0.23) - 0.25);
+    h += talus * cliff;
+  }
+  // sea stacks off the north cliffs
+  if (!STACKS.length) initStacks();
+  for (const st of STACKS) {
+    const dx = x - st.x, dz = z - st.z;
+    const dd = Math.sqrt(dx * dx + dz * dz);
+    if (dd > st.r + 22) continue;
+    const ang = Math.atan2(dz, dx);
+    const rr = st.r * (1 + 0.22 * N1.noise(Math.cos(ang) * 1.3 + st.x * 0.01, Math.sin(ang) * 1.3) + 0.08 * N2.noise(Math.cos(ang) * 4, Math.sin(ang) * 4 + st.z));
+    const top = st.h + 2.5 * N3.noise(x * 0.06, z * 0.06) - 3 * smoothstep(0.3 * rr, rr, dd);
+    const body = 1 - smoothstep(rr * 0.86, rr * 1.04, dd);
+    const apron = gauss(dd - rr * 1.05, 5) * (0.8 + 1.2 * Math.max(0, N1.noise(x * 0.15, z * 0.15)));
+    h = Math.max(h, lerp(h, top, body)) + apron * (1 - body) * 0.9;
+  }
 
   // ---------- authored features ----------
   for (const p of PADS) {

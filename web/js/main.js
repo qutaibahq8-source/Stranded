@@ -13,6 +13,7 @@ import { Terrain } from './world/terrain.js';
 import { SkySystem } from './world/sky.js';
 import { VolumetricClouds } from './world/clouds.js';
 import { WaterSystem } from './world/water.js';
+import { CC0Scatter } from './world/cc0scatter.js';
 import { CollisionWorld } from './world/collision.js';
 import { Vegetation } from './world/vegetation.js';
 import { Weather } from './world/weather.js';
@@ -87,7 +88,7 @@ try {
   throw e;
 }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.AgXToneMapping; // filmic highlight roll-off without ACES's hue skews
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -200,10 +201,12 @@ function applySettings(s, first = false) {
   if (post) {
     post.setBloom(!!S.bloom);
     post.setAA(S.antialias || 'none');
+    post.setAO(S.ao !== false);
     post.u.uGrain.value = S.filmGrain ? 1 : 0;
     post.u.uVignette.value = S.vignette ? 1 : 0;
   }
   G.veg?.applySettings(S);
+  G.cc0?.applySettings(S);
   G.water?.setQuality(S.water);
   audio.setVolumes({ master: S.masterVolume, music: S.musicVolume, sfx: S.sfxVolume, ambience: S.ambienceVolume });
   if (!first) store.set(SETTINGS_KEY, JSON.stringify(S));
@@ -220,6 +223,7 @@ async function boot() {
   const terrain = new Terrain(scene);
   await terrain.build(prog(0.4, 0.6));
   G.terrain = terrain;
+  G.heightAt = heightAt; // used by tools and automated tests
 
   ui.setLoading(0.52, 'Painting the sky');
   await tick0();
@@ -231,8 +235,11 @@ async function boot() {
   G.collision = collision;
   const veg = new Vegetation(scene, collision, G.settings);
   G.veg = veg;
-  await veg.build(prog(0.62, 0.8));
+  await veg.build(prog(0.62, 0.72));
   veg.setGrassTextures(terrain.heightTexture, terrain.grassTexture);
+  // photo-scanned cliffs, boulders, driftwood and deadwood (Poly Haven, CC0)
+  G.cc0 = new CC0Scatter(scene, collision);
+  await G.cc0.build((p) => prog(0.72, 0.8)(p, 'Placing rocks'));
 
   ui.setLoading(0.8, 'Gathering the Red Tide');
   await tick0();
@@ -614,13 +621,19 @@ function updateWorld(dt) {
   G.water.syncRefraction(post.sceneRT);
   G.terrain.update(dt, G.time, G.sky.sunFactor);
   G.veg.update(dt, G.time, camera, G.weather.state.wind);
+  G.cc0?.update(camera, dt);
   G.fx.update(dt, camera, scene.fog);
   G.structures?.update(dt, G.time);
   G.interact.update(dt, G.time);
 }
 
+let lastDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  // optional frame-rate cap (a small tolerance keeps a 60 cap on a 60 Hz display from dropping to 30)
+  const cap = G.settings.maxFps | 0;
+  if (cap > 0 && now - lastDraw < 1000 / cap - 1.5) return;
+  lastDraw = now;
   const dt = Math.min(G.maxDt || 0.05, Math.max(0.0001, (now - last) / 1000)); // maxDt is raised only by automated tests on slow software renderers
   last = now;
   fpsAcc += dt; fpsN++;

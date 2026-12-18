@@ -63,6 +63,8 @@ function settingsSchema(D) {
       { key: 'antialias', label: 'Anti-aliasing', type: 'seg', options: [['none', 'Off'], ['fxaa', 'FXAA'], ['smaa', 'SMAA']], cost: 1, help: 'Smooths jagged edges on palm fronds, rigging and the horizon. SMAA is sharper; FXAA is cheaper.' },
       { key: 'shadows', label: 'Shadows', type: 'toggle', cost: 3, help: 'Real-time sun and moon shadows cast by terrain, trees, the plane and buildings.' },
       { key: 'shadowRes', label: 'Shadow resolution', type: 'seg', options: [[1024, '1024'], [2048, '2048'], [4096, '4096']], dependsOn: 'shadows', cost: 2, help: 'Sharper shadow edges at higher resolutions. 4096 is crisp up close but costs video memory.' },
+      { key: 'ao', label: 'Ambient occlusion', type: 'toggle', cost: 2, help: 'Soft contact shadows where surfaces meet: tree roots, rocks in the sand, the wreck sitting in the lagoon.' },
+      { key: 'clouds', label: 'Clouds', type: 'seg', options: [['off', 'Flat'], ['low', 'Low'], ['high', 'High'], ['ultra', 'Ultra']], cost: 3, help: 'Volumetric cumulus that drift with the wind and light up at sunrise and sunset. Flat uses a painted cloud layer instead.' },
       { key: 'bloom', label: 'Bloom', type: 'toggle', cost: 1, help: 'Glow around bright light: sun glare on the lagoon, campfires, muzzle flashes and the lava pool.' },
       { group: 'World' },
       { key: 'viewDistance', label: 'View distance', type: 'range', min: 600, max: 3200, step: 100, fmt: (v) => v + ' m', cost: 2, help: 'How far terrain detail and objects are drawn before they fade into the sea haze.' },
@@ -76,7 +78,8 @@ function settingsSchema(D) {
     display: [
       { key: 'fov', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => v + '°', help: 'Wider shows more of the island at once. Narrower feels more cinematic and magnifies distant targets.' },
       { key: 'brightness', label: 'Brightness', type: 'range', min: 0.6, max: 1.6, step: 0.05, fmt: (v) => v.toFixed(2) + '×', help: 'Scene exposure. Raise it if moonless nights are too dark on your display.' },
-      { key: 'showFps', label: 'Show FPS', type: 'toggle', help: 'Shows frames per second in the top-left corner.' },
+      { key: 'maxFps', label: 'Frame rate limit', type: 'seg', options: [[0, 'Display'], [30, '30'], [60, '60'], [120, '120'], [144, '144'], [240, '240']], help: 'Caps how many frames are drawn each second. "Display" matches your monitor\'s refresh rate. A browser never draws faster than the display; the desktop build can go higher.' },
+      { key: 'showFps', label: 'Show FPS', type: 'toggle', help: 'Shows frames per second and frame time in the top-left corner.' },
     ],
     audio: [
       { key: 'masterVolume', label: 'Master volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: PCT, help: 'Overall loudness of everything.' },
@@ -1093,7 +1096,7 @@ export function createUI({ root, bus, settings, data } = {}) {
       if (!last.fpsT || now - last.fpsT > 250) {
         last.fpsT = now;
         const f = Math.round(s.fps);
-        if (f !== last.fps) { last.fps = f; fpsEl.textContent = `${f} FPS`; }
+        if (f !== last.fps) { last.fps = f; fpsEl.textContent = `${f} FPS · ${(1000 / Math.max(1, s.fps)).toFixed(1)} ms`; }
       }
     }
 

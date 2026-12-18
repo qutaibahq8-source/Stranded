@@ -13,7 +13,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 1 }, uGrain: { value: 1 },
     uUnderwater: { value: 0 }, uDamage: { value: 0 }, uLowHealth: { value: 0 }, uFlash: { value: 0 },
-    uSaturation: { value: 1.08 }, uContrast: { value: 1.06 }, uWarm: { value: 0.0 }, uBlur: { value: 0 }, uAspect: { value: 1.6 },
+    uSaturation: { value: 1.14 }, uContrast: { value: 1.08 }, uWarm: { value: 0.0 }, uBlur: { value: 0 }, uAspect: { value: 1.6 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
@@ -67,6 +67,87 @@ class ScenePass extends Pass {
   }
 }
 
+// Screen-space ambient occlusion at half resolution (Alchemy AO, McGuire et al. 2011): normals are rebuilt
+// from depth, 12 spiral taps per pixel rotated in a 4x4 interleaved pattern that the following depth-aware
+// 4x4 blur removes exactly. The result darkens contact areas (trunks, rocks, the wreck, under eaves).
+const AO_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const AO_FRAG = `
+  uniform sampler2D tDepth; uniform mat4 uProjInv; uniform vec2 uRes; uniform float uRadius; uniform float uIntensity; uniform float uProjY;
+  varying vec2 vUv;
+  vec3 viewPos(vec2 uv) { float z = texture2D(tDepth, uv).r; vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); return v.xyz / v.w; }
+  void main() {
+    float z = texture2D(tDepth, vUv).r;
+    if (z >= 0.99999) { gl_FragColor = vec4(1.0, 6e4, 0.0, 1.0); return; }   // stays finite in half float
+    vec3 P = viewPos(vUv);
+    vec2 px = 1.0 / uRes;
+    vec3 pr = viewPos(vUv + vec2(px.x, 0.0)), pl = viewPos(vUv - vec2(px.x, 0.0));
+    vec3 pu = viewPos(vUv + vec2(0.0, px.y)), pd = viewPos(vUv - vec2(0.0, px.y));
+    vec3 dx = abs(pr.z - P.z) < abs(P.z - pl.z) ? pr - P : P - pl;
+    vec3 dy = abs(pu.z - P.z) < abs(P.z - pd.z) ? pu - P : P - pd;
+    vec3 N = normalize(cross(dx, dy));
+    float dist = -P.z;
+    float rs = min(uRadius * uProjY * 0.5 / dist, 0.1);         // radius in uv (screen-height) units
+    if (rs < 1.5 * px.y || dist > 260.0) { gl_FragColor = vec4(1.0, min(dist, 6e4), 0.0, 1.0); return; }
+    vec2 ip = mod(floor(gl_FragCoord.xy), 4.0);
+    float ang = (ip.x + ip.y * 4.0) / 16.0 * 6.2831 + 0.4;
+    float occ = 0.0;
+    const int S = 12;
+    for (int i = 0; i < S; i++) {
+      float f = (float(i) + 0.5) / float(S);
+      float a = ang + float(i) * 2.39996;
+      vec2 off = vec2(cos(a) * uRes.y / uRes.x, sin(a)) * rs * sqrt(f);
+      vec3 v = viewPos(vUv + off) - P;
+      float d2 = dot(v, v);
+      occ += max(0.0, dot(v, N) - 0.004 * dist) / (d2 + 0.02) * max(0.0, 1.0 - d2 / (uRadius * uRadius * 2.0));
+    }
+    float ao = max(0.0, 1.0 - 2.0 * uIntensity * uRadius * 0.35 * occ / float(S));
+    ao = pow(ao, 1.4);
+    ao = mix(ao, 1.0, smoothstep(140.0, 260.0, dist));
+    gl_FragColor = vec4(ao, min(dist, 6e4), 0.0, 1.0);
+  }`;
+const AO_BLUR = `
+  uniform sampler2D tAO; uniform vec2 uTexel;
+  varying vec2 vUv;
+  void main() {
+    vec2 c = texture2D(tAO, vUv).rg;
+    float sum = 0.0, wsum = 0.0;
+    for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+      vec2 s = texture2D(tAO, vUv + (vec2(float(x), float(y)) + 0.5) * uTexel).rg;
+      float w = exp(-min(abs(s.y - c.y) / max(c.y, 0.5) * 30.0, 60.0));
+      sum += s.x * w; wsum += w;
+    }
+    gl_FragColor = vec4(wsum > 1e-4 ? sum / wsum : c.x, c.y, 0.0, 1.0);
+  }`;
+
+class AOPass extends Pass {
+  constructor(sceneTarget, camera) {
+    super();
+    this.source = sceneTarget; this.camera = camera; this.needsSwap = false;
+    const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+    this.rtA = new THREE.WebGLRenderTarget(4, 4, o); this.rtB = new THREE.WebGLRenderTarget(4, 4, o);
+    this.uniforms = { tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uRadius: { value: 1.4 }, uIntensity: { value: 1.0 }, uProjY: { value: 1 } };
+    this.blurUniforms = { tAO: { value: this.rtA.texture }, uTexel: { value: new THREE.Vector2(1, 1) } };
+    this.quadAO = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: AO_VERT, fragmentShader: AO_FRAG, depthTest: false, depthWrite: false }));
+    this.quadBlur = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.blurUniforms, vertexShader: AO_VERT, fragmentShader: AO_BLUR, depthTest: false, depthWrite: false }));
+  }
+  get texture() { return this.rtB.texture; }
+  setSize(w, h) {
+    const hw = Math.max(4, Math.round(w / 2)), hh = Math.max(4, Math.round(h / 2));
+    this.rtA.setSize(hw, hh); this.rtB.setSize(hw, hh);
+    this.blurUniforms.uTexel.value.set(1 / hw, 1 / hh);
+  }
+  render(renderer) {
+    const u = this.uniforms, src = this.source;
+    if (this.rtA.width !== Math.max(4, Math.round(src.width / 2))) this.setSize(src.width, src.height);
+    u.tDepth.value = src.depthTexture;
+    u.uRes.value.set(src.width, src.height);
+    u.uProjInv.value.copy(this.camera.projectionMatrixInverse);
+    u.uProjY.value = this.camera.projectionMatrix.elements[5];
+    renderer.setRenderTarget(this.rtA); this.quadAO.render(renderer);
+    renderer.setRenderTarget(this.rtB); this.quadBlur.render(renderer);
+  }
+}
+
 // Aerial perspective: haze from the depth buffer, coloured by the sky in the same direction, thinning with
 // altitude (exponential height fog with an extra low mist layer). Sky pixels are left alone.
 const AerialShader = {
@@ -75,7 +156,7 @@ const AerialShader = {
     uniform sampler2D tColor; uniform sampler2D tDepth;
     uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uCamPos;
     uniform float uFogD; uniform float uFogH; uniform float uMistD; uniform float uMistH; uniform float uUnder; uniform float uOn;
-    uniform sampler2D tClouds; uniform float uCloudsOn; uniform float uDebug;
+    uniform sampler2D tClouds; uniform float uCloudsOn; uniform float uDebug; uniform sampler2D tAO; uniform float uAOOn;
     varying vec2 vUv;
     float heightOD(float density, float H, float camY, float dy, float dist) {
       float k = 1.0 / H;
@@ -90,6 +171,7 @@ const AerialShader = {
         vec4 cl = texture2D(tClouds, vUv);
         c.rgb = c.rgb * cl.a + cl.rgb;
       }
+      if (z < 0.9999995 && uAOOn > 0.5) c.rgb *= texture2D(tAO, vUv).r;
       if (z < 0.9999995 && uOn > 0.5) {
         vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
         vp.xyz /= vp.w;
@@ -106,7 +188,8 @@ const AerialShader = {
           c.rgb = c.rgb * T + atmoRadiance(dir) * (1.0 - T);
         }
       }
-      if (uDebug > 1.5) { vec4 cl = texture2D(tClouds, vUv); c.rgb = vec3(1.0 - cl.a, cl.g, 0.0); }
+      if (uDebug > 2.5) c.rgb = vec3(texture2D(tAO, vUv).r);
+      else if (uDebug > 1.5) { vec4 cl = texture2D(tClouds, vUv); c.rgb = vec3(1.0 - cl.a, cl.g, 0.0); }
       else if (uDebug > 0.5) c.rgb = z >= 0.9999995 ? vec3(0.0, 1.0, 0.0) : vec3(z > 0.999 ? 1.0 : 0.0, 0.0, 1.0 - z);
       gl_FragColor = c;
     }`,
@@ -120,7 +203,7 @@ class AerialPass extends Pass {
       tColor: { value: null }, tDepth: { value: null },
       uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
       uFogD: { value: 1 / 9000 }, uFogH: { value: 900 }, uMistD: { value: 0 }, uMistH: { value: 40 }, uUnder: { value: 0 }, uOn: { value: 1 },
-      tClouds: { value: null }, uCloudsOn: { value: 0 }, uDebug: { value: 0 },
+      tClouds: { value: null }, uCloudsOn: { value: 0 }, uDebug: { value: 0 }, tAO: { value: null }, uAOOn: { value: 0 },
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: AerialShader.vertexShader, fragmentShader: AerialShader.fragmentShader, depthTest: false, depthWrite: false });
     this.fsQuad = new FullScreenQuad(this.material);
@@ -135,6 +218,9 @@ class AerialPass extends Pass {
     u.tColor.value = this.source.texture; u.tDepth.value = this.source.depthTexture;
     u.uProjInv.value.copy(cam.projectionMatrixInverse); u.uCamWorld.value.copy(cam.matrixWorld);
     u.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
+    const ao = this.ao;
+    u.uAOOn.value = ao && ao.enabled ? 1 : 0;
+    if (ao && ao.enabled) u.tAO.value = ao.texture;
     const cl = this.clouds;
     u.uCloudsOn.value = cl && cl.enabled ? 1 : 0;
     if (cl && cl.enabled) u.tClouds.value = cl.texture;
@@ -153,7 +239,10 @@ export class Post {
     this.sceneRT = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(size.x * pr, size.y * pr) });
     this.renderPass = new ScenePass(scene, camera, this.sceneRT);
     this.composer.addPass(this.renderPass);
+    this.ao = new AOPass(this.sceneRT, camera);
+    this.composer.addPass(this.ao);
     this.aerial = new AerialPass(this.sceneRT, camera);
+    this.aerial.ao = this.ao;
     this.composer.addPass(this.aerial);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.22, 0.45, 1.3);
     this.composer.addPass(this.bloom);
@@ -168,7 +257,8 @@ export class Post {
     this.u = this.grade.uniforms;
     this.setAA('smaa');
   }
-  setCamera(camera) { this.renderPass.camera = camera; this.aerial.camera = camera; }
+  setCamera(camera) { this.renderPass.camera = camera; this.ao.camera = camera; this.aerial.camera = camera; }
+  setAO(on) { this.ao.enabled = !!on; }
   setSky(sky) { this.aerial.setSky(sky); }
   setClouds(clouds) { this.aerial.clouds = clouds; this.clouds = clouds; const s = this.renderer.getSize(new THREE.Vector2()), pr = this.renderer.getPixelRatio(); clouds.setSize(s.x * pr, s.y * pr); }
   setAA(mode) { this.smaa.enabled = mode === 'smaa'; this.fxaa.enabled = mode === 'fxaa'; }
