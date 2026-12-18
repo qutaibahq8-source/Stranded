@@ -136,10 +136,10 @@ export const DIFFICULTIES = {
 //  Settings. Persisted to localStorage under "stranded.settings.v1".
 // ---------------------------------------------------------------------
 export const QUALITY_PRESETS = {
-  low:    { renderScale: 0.75, shadows: false, shadowRes: 1024, bloom: false, antialias: 'none', vegetation: 0.35, viewDistance: 900,  water: 'low',  grass: false },
-  medium: { renderScale: 1.0,  shadows: true,  shadowRes: 1024, bloom: true,  antialias: 'fxaa', vegetation: 0.6,  viewDistance: 1400, water: 'high', grass: true  },
-  high:   { renderScale: 1.0,  shadows: true,  shadowRes: 2048, bloom: true,  antialias: 'smaa', vegetation: 0.85, viewDistance: 2200, water: 'high', grass: true  },
-  ultra:  { renderScale: 1.0,  shadows: true,  shadowRes: 4096, bloom: true,  antialias: 'smaa', vegetation: 1.0,  viewDistance: 3200, water: 'high', grass: true  },
+  low:    { renderScale: 0.75, shadows: false, shadowRes: 1024, bloom: false, antialias: 'none', vegetation: 0.35, viewDistance: 900,  water: 'low',  grass: false, clouds: 'off' },
+  medium: { renderScale: 1.0,  shadows: true,  shadowRes: 1024, bloom: true,  antialias: 'fxaa', vegetation: 0.6,  viewDistance: 1400, water: 'high', grass: true, clouds: 'low' },
+  high:   { renderScale: 1.0,  shadows: true,  shadowRes: 2048, bloom: true,  antialias: 'smaa', vegetation: 0.85, viewDistance: 2200, water: 'high', grass: true, clouds: 'high' },
+  ultra:  { renderScale: 1.0,  shadows: true,  shadowRes: 4096, bloom: true,  antialias: 'smaa', vegetation: 1.0,  viewDistance: 3200, water: 'high', grass: true, clouds: 'ultra' },
 };
 
 export const DEFAULT_SETTINGS = {
@@ -154,6 +154,7 @@ export const DEFAULT_SETTINGS = {
   viewDistance: 2200,       // 600 .. 3200
   water: 'high',            // 'low' | 'high'
   grass: true,
+  clouds: 'high',           // 'off' | 'low' | 'high' | 'ultra' (volumetric)
   filmGrain: true,
   vignette: true,
   // display

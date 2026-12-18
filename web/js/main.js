@@ -11,6 +11,7 @@ import { loadAssets, setMaxAnisotropy } from './assets.js';
 import { heightAt, normalAt, waterLevelAt, surfaceAt, LAVA } from './world/heightfield.js';
 import { Terrain } from './world/terrain.js';
 import { SkySystem } from './world/sky.js';
+import { VolumetricClouds } from './world/clouds.js';
 import { WaterSystem } from './world/water.js';
 import { CollisionWorld } from './world/collision.js';
 import { Vegetation } from './world/vegetation.js';
@@ -195,6 +196,7 @@ function applySettings(s, first = false) {
   camera.updateProjectionMatrix();
   renderer.toneMappingExposure = clamp(S.brightness, 0.6, 1.6);
   if (G.sky) { G.sky.setShadowQuality(!!S.shadows, S.shadowRes || 2048); G.sky.setShadowExtent(S.shadowRes >= 4096 ? 140 : S.shadowRes >= 2048 ? 110 : 80); }
+  G.clouds?.setQuality(S.clouds || 'high');
   if (post) {
     post.setBloom(!!S.bloom);
     post.setAA(S.antialias || 'none');
@@ -238,6 +240,9 @@ async function boot() {
   G.fx = new FX(scene);
   post = new Post(renderer, scene, camera);
   post.setSky(sky);
+  G.clouds = new VolumetricClouds(renderer, sky);
+  post.setClouds(G.clouds);
+  G.water.enableRefraction(renderer, G.clouds);
   G.post = post;
   G.inventory = new Inventory(bus);
   G.player = new Player(G);
@@ -604,7 +609,9 @@ function setTitleCamera(dt) {
 function updateWorld(dt) {
   G.sky.update(dt, G.time, G.hour, camera.position);
   G.weather.update(dt, G.time, camera);
+  if (G.clouds) { G.clouds.update(dt, G.time, camera, G.weather.state); G.sky.clouds.visible = !G.clouds.enabled; }
   G.water.update(dt, G.time, camera, G.sky, G.weather.state);
+  G.water.syncRefraction(post.sceneRT);
   G.terrain.update(dt, G.time, G.sky.sunFactor);
   G.veg.update(dt, G.time, camera, G.weather.state.wind);
   G.fx.update(dt, camera, scene.fog);
@@ -633,7 +640,7 @@ function tick(dt) {
   if (st === 'title') setTitleCamera(dt);
   if (st === 'intro' || st === 'ending') G.cutscene.update(dt);
   if (st === 'playing') tickPlaying(dt);
-  if (G.debugCam) { const c = G.debugCam; camera.position.set(c.pos[0], c.pos[1], c.pos[2]); camera.up.set(0, 1, 0); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.fov = c.fov || 60; camera.updateProjectionMatrix(); }
+  if (G.debugCam) { const c = G.debugCam; camera.position.set(c.pos[0], c.pos[1], c.pos[2]); camera.up.set(0, 1, 0); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.fov = c.fov || 60; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
   if (st === 'dead') { G.ai.update(dt); G.player.pitch = damp(G.player.pitch, 0.6, 1, dt); camera.position.y = damp(camera.position.y, G.player.pos.y + 0.3, 2, dt); camera.rotation.z = damp(camera.rotation.z, 0.5, 2, dt); }
   if (st === 'flight') {
     G.plane.updateFlight(dt, input);

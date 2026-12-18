@@ -60,6 +60,7 @@ export class SkySystem {
     // distance haze, read by the aerial-perspective pass: sea-level extinction (1/m) and scale height (m), plus a low mist layer
     this.fog = { density: 1 / 9000, height: 900, mist: 0, mistHeight: 40 };
 
+    this.sunE = SUN_E;
     this.atmo = new Atmosphere(renderer);
     this.uniforms = this.atmo.uniforms;
     this.uniforms.uSunIllum.value = SUN_E;

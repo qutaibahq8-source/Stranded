@@ -320,14 +320,13 @@ export class Terrain {
             albedo *= mix(1.0, 0.62, wet);
             tRough = mix(tRough, 0.22, wet);
 
-            // underwater caustics + depth darkening
+            // underwater caustics (absorption and in-scatter are applied by the water surface)
             float depth = -h;
             if (depth > 0.02 && h > -25.0) {
               float c = causticLayer(mod(wp.xz * 0.45, 6.2831), uTime * 0.6 + 23.0);
               float c2 = causticLayer(mod(wp.xz * 0.27 + 2.0, 6.2831), uTime * 0.45);
               float kc = smoothstep(0.0, 0.6, depth) * exp(-depth * 0.18) * uSun;
               albedo *= 1.0 + (c * 0.55 + c2 * 0.35) * kc * 1.6;
-              albedo *= mix(vec3(1.0), vec3(0.72, 0.92, 0.95), smoothstep(0.0, 3.0, depth));
             }
             diffuseColor.rgb = albedo;
             tNormalW = normalize(Ng + dn * 0.9);
