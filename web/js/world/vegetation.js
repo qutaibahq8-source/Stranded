@@ -34,6 +34,7 @@ export class Vegetation {
     this.viewDistance = settings.viewDistance;
     this.hiDist = 190;
     this.impDist = 420; // veg palms/trees switch from _lod1 meshes to impostors beyond this
+    this.nearDist = 70; // full-detail meshes only for instances closer than this
     this.noise = new Simplex2(555);
     this.patchedMats = new WeakSet();
   }
@@ -265,7 +266,8 @@ export class Vegetation {
       if (loParts) for (const part of loParts) {
         const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
         for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
-        im.castShadow = false; im.receiveShadow = false;
+        im.castShadow = kind !== 'fern'; im.receiveShadow = false;
+        if (part.material.userData?.vegPatched) im.customDepthMaterial = vegDepthMaterial(part.material);
         if (/coconut/i.test(part.material.name || '')) im.userData.coconut = true;
         im.computeBoundingSphere();
         im.visible = false;
@@ -291,18 +293,42 @@ export class Vegetation {
       if (kind === 'palm' || kind === 'tree' || kind === 'rock') cell.smallOnly = false;
       for (const im of cell.meshes[listKey].hi) im.userData.small = (kind === 'bush' || kind === 'fern' || kind === 'berry');
       for (const im of cell.meshes[listKey].lo) im.userData.small = kind === 'fern';
+      const e = cell.meshes[listKey];
+      e.n = mats.length;
+      e.xz = new Float32Array(mats.length * 2);
+      for (let i = 0; i < mats.length; i++) { e.xz[i * 2] = mats[i].elements[12]; e.xz[i * 2 + 1] = mats[i].elements[14]; }
+      for (const im of [...e.hi, ...e.lo]) { im.userData.baseM = im.instanceMatrix.array.slice(); if (im.instanceColor) im.userData.baseC = im.instanceColor.array.slice(); }
     }
+    cell.lodMode = 'full'; cell.lodX = 1e9; cell.lodZ = 1e9;
+  }
+
+  // Per-instance detail: inside the near radius an instance uses the full mesh, beyond it the _lod1 mesh.
+  // Instance slots are repacked from the untouched base arrays, so node indices (harvesting) stay valid.
+  repackCell(cell, cx, cz, nearDist) {
+    const n2 = nearDist * nearDist;
+    for (const key in cell.meshes) {
+      const e = cell.meshes[key];
+      if (!e.n || !e.lo.length) continue;                  // nothing to swap to: keep every instance on hi
+      const sel = new Uint8Array(e.n);
+      if (nearDist > 0) for (let i = 0; i < e.n; i++) { const dx = e.xz[i * 2] - cx, dz = e.xz[i * 2 + 1] - cz; sel[i] = dx * dx + dz * dz < n2 ? 1 : 0; }
+      for (const im of e.hi) packInstances(im, sel, 1);
+      for (const im of e.lo) packInstances(im, sel, 0);
+    }
+    cell.lodX = cx; cell.lodZ = cz; cell.lodDirty = false;
   }
 
   // hide / show just the coconut cluster of one palm (veg/palm_* keep coconuts in their own material)
   setCoconutsVisible(node, visible) {
     const ms = node.cell.meshes[node.listKey];
-    for (const im of [...ms.hi, ...ms.lo]) if (im.userData.coconut) { im.setMatrixAt(node.index, visible ? node.matrix : ZERO); im.instanceMatrix.needsUpdate = true; }
+    for (const im of [...ms.hi, ...ms.lo]) if (im.userData.coconut) writeBase(im, node.index, visible ? node.matrix : ZERO);
+    node.cell.lodDirty = true;
   }
 
   setNodeVisible(node, visible) {
     const ms = node.cell.meshes[node.listKey];
-    for (const im of [...ms.hi, ...ms.lo, ...(ms.imp ? [ms.imp] : [])]) { im.setMatrixAt(node.index, visible ? node.matrix : ZERO); im.instanceMatrix.needsUpdate = true; }
+    for (const im of [...ms.hi, ...ms.lo]) writeBase(im, node.index, visible ? node.matrix : ZERO);
+    if (ms.imp) { ms.imp.setMatrixAt(node.index, visible ? node.matrix : ZERO); ms.imp.instanceMatrix.needsUpdate = true; }
+    node.cell.lodDirty = true;
   }
 
   async loadImpostors() {
@@ -540,6 +566,8 @@ export class Vegetation {
     this.grassUniforms.uDensity.value = 0.5 + s.vegetation * 0.5;
     this.hiDist = s.quality === 'low' ? 120 : s.quality === 'medium' ? 160 : s.quality === 'ultra' ? 260 : 200;
     this.impDist = s.quality === 'low' ? 280 : s.quality === 'medium' ? 360 : s.quality === 'ultra' ? 560 : 420;
+    this.nearDist = s.quality === 'low' ? 35 : s.quality === 'medium' ? 50 : s.quality === 'ultra' ? 100 : 70;
+    for (const cell of this.cells.values()) cell.lodDirty = true;
   }
 
   update(dt, time, camera, wind = 1) {
@@ -551,9 +579,20 @@ export class Vegetation {
       const d = Math.hypot(cell.cx - cx, cell.cz - cz) - CELL * 0.7;
       const inView = d < this.viewDistance;
       const hi = d < this.hiDist;
-      for (const im of cell.hi) im.visible = inView && (hi || (!cell.lo.length && (!im.userData.small || d < this.hiDist * 1.5)));
       const far = d >= this.impDist;
-      for (const im of cell.lo) im.visible = inView && !hi && !(far && im.userData.hasImp) && !(im.userData.small && d > this.hiDist * 1.5);
+      if (cell.lodMode !== undefined) {
+        if (hi) {
+          const mx = cx - cell.lodX, mz = cz - cell.lodZ;
+          if (cell.lodMode !== 'split' || cell.lodDirty || mx * mx + mz * mz > 16) { this.repackCell(cell, cx, cz, this.nearDist); cell.lodMode = 'split'; }
+        } else if (cell.lodMode !== 'far' || cell.lodDirty) { this.repackCell(cell, cx, cz, 0); cell.lodMode = 'far'; }
+      }
+      if (hi && cell.lodMode === 'split') {
+        for (const im of cell.hi) im.visible = inView && im.count > 0;
+        for (const im of cell.lo) im.visible = inView && im.count > 0;
+      } else {
+        for (const im of cell.hi) im.visible = inView && (hi || (!cell.lo.length && (!im.userData.small || d < this.hiDist * 1.5)));
+        for (const im of cell.lo) im.visible = inView && !hi && !(far && im.userData.hasImp) && !(im.userData.small && d > this.hiDist * 1.5);
+      }
       if (cell.imp) for (const im of cell.imp) im.visible = inView && far;
     }
     // respawn depleted nodes
@@ -570,6 +609,24 @@ export class Vegetation {
       }
     }
   }
+}
+
+// copy the selected instances (sel[i] === want) to the front of the instance buffers
+function packInstances(im, sel, want) {
+  const bm = im.userData.baseM, bc = im.userData.baseC, dm = im.instanceMatrix.array, dc = im.instanceColor?.array;
+  let k = 0;
+  for (let i = 0; i < sel.length; i++) {
+    if (sel[i] !== want) continue;
+    { dm.set(bm.subarray(i * 16, i * 16 + 16), k * 16); if (bc && dc) dc.set(bc.subarray(i * 3, i * 3 + 3), k * 3); }
+    k++;
+  }
+  im.count = k;
+  im.instanceMatrix.needsUpdate = true;
+  if (dc) im.instanceColor.needsUpdate = true;
+}
+function writeBase(im, index, m) {
+  if (im.userData.baseM) m.toArray(im.userData.baseM, index * 16);
+  else { im.setMatrixAt(index, m); im.instanceMatrix.needsUpdate = true; }
 }
 
 // ---------- procedural fallbacks & far LODs ----------

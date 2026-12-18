@@ -17,7 +17,7 @@ const SLOPE45 = 1 - Math.SQRT1_2; // slopeAt() value of a 45 deg slope (0.293)
 const ROCK_TARGET = [0.36, 0.315, 0.28];
 const CLIFF_MAX = 650;      // cliff pieces at density 1
 const CLIFF_TIER_H = 14;    // walls taller than this get stacked tiers of scans
-const LOD_NEAR = { cliff: 170, rock: 95, small: 45, deadwood: 70 };
+const LOD_NEAR = { cliff: 75, rock: 50, small: 30, deadwood: 40 }; // lod1 keeps ~22% of the triangles and reads the same beyond these
 const LOD_MID = { cliff: 360 };   // cliffs switch to their ~6% lod2 beyond this
 const LOD_FAR = { cliff: 1300, rock: 700, small: 140, deadwood: 350 };
 
@@ -134,7 +134,7 @@ export class CC0Scatter {
     const mk = (parts, lod) => parts.map((p) => {
       const im = new THREE.InstancedMesh(p.geometry, p.material, n);
       im.count = 0;
-      im.castShadow = lod === 0;
+      im.castShadow = lod <= 1;
       im.receiveShadow = true;
       im.name = `cc0:${k.name}:lod${lod}`;
       im.setColorAt(0, _c.setRGB(1, 1, 1)); // allocate instanceColor
