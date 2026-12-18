@@ -286,10 +286,11 @@ class Smuggler extends Agent {
       this.reaction -= dt;
       this.shotCool -= dt;
       if (seen > 0 && this.reaction <= 0 && this.shotCool <= 0 && Math.abs(angleDiff(this.yaw, toYaw)) < 0.5) {
-        if (this.burst <= 0) this.burst = this.role === 'sniper' ? 1 : this.weapon === 'pistol' ? 2 + Math.floor(rnd() * 2) : 3 + Math.floor(rnd() * 3);
+        // bolt-action rifles fire single aimed shots; pistols fire short strings
+        if (this.burst <= 0) this.burst = this.weapon === 'pistol' ? 2 + Math.floor(rnd() * 2) : 1;
         this.shoot(distP, diff);
         this.burst--;
-        this.shotCool = this.burst > 0 ? (this.weapon === 'pistol' ? 0.35 : 0.12) : (this.role === 'sniper' ? 2.8 : 0.9 + rnd() * 1.1);
+        this.shotCool = this.burst > 0 ? 0.35 : (this.role === 'sniper' ? 2.8 : this.weapon === 'pistol' ? 0.9 + rnd() * 1.1 : 1.2 + rnd() * 0.7);
       }
     } else if (this.state === 'search') {
       this.searchT -= dt;
@@ -326,7 +327,7 @@ class Smuggler extends Agent {
     if (P.crouched) p *= 0.85;
     const hit = rnd() < p;
     if (hit) {
-      const dmg = (this.role === 'sniper' ? 32 : this.role === 'boss' ? 13 : this.weapon === 'pistol' ? 8 : 10) * diff.enemyDamage * (0.8 + rnd() * 0.4);
+      const dmg = (this.role === 'sniper' ? 32 : this.weapon === 'pistol' ? (this.role === 'boss' ? 11 : 8) : this.role === 'boss' ? 28 : 24) * diff.enemyDamage * (0.8 + rnd() * 0.4);
       P.damage(dmg, this.role === 'sniper' ? 'Picked off by a sniper' : 'Shot by a Red Tide smuggler', this.pos);
       G.fx.tracer(muzzle, _w);
     } else {
