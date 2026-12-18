@@ -4,6 +4,8 @@ import { bakeAssetParts, hasAsset } from '../assets.js';
 import { heightAt, normalAt, POOL, AIRSTRIP, LAVA } from './heightfield.js';
 import { mulberry32, Simplex2, smoothstep } from '../util/noise.js';
 import { POIS, WORLD } from '../data.js';
+import { patchVegMaterial, vegDepthMaterial, vegUniforms, dedupeTextures } from './vegmaterial.js';
+import { loadImpostorSet, makeImpostorMesh } from './vegimpostor.js';
 
 const CELL = 160;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
@@ -27,16 +29,18 @@ export class Vegetation {
     this.cells = new Map();
     this.nodes = [];
     this.nodeHash = new Map();
-    this.windUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
+    this.windUniforms = vegUniforms; // shared with web/assets/veg materials (uTime, uWind, uWindDir)
     this.density = settings.vegetation;
     this.viewDistance = settings.viewDistance;
     this.hiDist = 190;
+    this.impDist = 420; // veg palms/trees switch from _lod1 meshes to impostors beyond this
     this.noise = new Simplex2(555);
     this.patchedMats = new WeakSet();
   }
 
   async build(onProgress) {
     const kinds = this.buildKinds();
+    this.impostors = await this.loadImpostors();
     const rand = mulberry32(2024);
     const D = this.density;
     const exclusions = POIS.map((p) => ({ x: p.x, z: p.z, r: p.radius * (p.id === 'crash_lagoon' ? 0.35 : 0.7) }));
@@ -63,7 +67,7 @@ export class Vegetation {
         if (1 - n.y > (opts.maxSlope ?? 0.3)) continue;
         if (!accept(x, z, h, rand)) continue;
         const s = scaleRange[0] + rand() * (scaleRange[1] - scaleRange[0]);
-        const rotY = rand() * Math.PI * 2;
+        let rotY = rand() * Math.PI * 2;
         let tiltX = 0, tiltZ = 0;
         if (opts.lean) { // palms lean toward open sky / the sea
           const r = Math.hypot(x, z) || 1;
@@ -71,20 +75,49 @@ export class Vegetation {
           tiltX = (z / r) * lean; tiltZ = -(x / r) * lean;
           tiltX += (rand() - 0.5) * 0.12; tiltZ += (rand() - 0.5) * 0.12;
         }
-        this.addInstance(kind, x, h - (opts.sink ?? 0.15), z, rotY, s, tiltX, tiltZ, rand);
+        let variant;
+        if (opts.pick) {
+          const o = opts.pick(x, z, h, rand);
+          variant = o.variant;
+          if (o.rotY !== undefined) { rotY = o.rotY; tiltX = o.tiltX ?? tiltX; tiltZ = o.tiltZ ?? tiltZ; }
+        }
+        this.addInstance(kind, x, h - (opts.sink ?? 0.15), z, rotY, s, tiltX, tiltZ, rand, variant);
         placed++;
       }
     };
     onProgress?.(0.1, 'Planting palms');
-    scatter('palm', Math.round(900 * D), (x, z, h, r) => h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z)), [0.85, 1.25], { minH: 1.3, maxH: 70, lean: 0.32, maxSlope: 0.25 });
+    const pk = kinds.palm;
+    if (pk.veg) {
+      // veg/palm_* are real-scale coconut palms (tall ~18 m, medium ~11.5 m, beach_lean ~13.7 m leaning toward +Z)
+      const iTall = pk.names.indexOf('palm_tall'), iMed = pk.names.indexOf('palm_medium'), iLean = pk.names.indexOf('palm_beach_lean');
+      const pick = (x, z, h, r) => {
+        if (iLean >= 0 && h < 6 && r() < 0.32) // beach palms lean out over the sand, toward the sea
+          return { variant: iLean, rotY: Math.atan2(x, z) + (r() - 0.5) * 0.7, tiltX: 0, tiltZ: 0 };
+        const tall = h < 25 ? 0.55 : 0.35;
+        return { variant: r() < tall ? Math.max(iTall, 0) : Math.max(iMed, 0) };
+      };
+      scatter('palm', Math.round(900 * D), (x, z, h, r) => h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z)), [0.82, 1.1], { minH: 1.3, maxH: 70, lean: 0.16, maxSlope: 0.25, pick });
+    } else {
+      scatter('palm', Math.round(900 * D), (x, z, h, r) => h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z)), [0.85, 1.25], { minH: 1.3, maxH: 70, lean: 0.32, maxSlope: 0.25 });
+    }
     await tick();
     onProgress?.(0.3, 'Growing the jungle');
-    scatter('tree', Math.round(1100 * D), (x, z, h, r) => h > 6 && r() < smoothstep(0.35, 0.65, jungle(x, z)) * (1 - smoothstep(90, 130, h)), [0.8, 1.3], { minH: 6, maxH: 130, maxSlope: 0.32 });
+    // veg/tree_tropical_a (~12 m tiered almond) / _b (~12 m buttressed dome) are real scale
+    scatter('tree', Math.round(1100 * D), (x, z, h, r) => h > 6 && r() < smoothstep(0.35, 0.65, jungle(x, z)) * (1 - smoothstep(90, 130, h)), kinds.tree.veg ? [0.8, 1.2] : [0.8, 1.3], { minH: 6, maxH: 130, maxSlope: 0.32 });
     await tick();
     onProgress?.(0.5, 'Undergrowth');
-    scatter('bush', Math.round(1700 * D), (x, z, h, r) => r() < 0.4 + 0.6 * jungle(x, z), [0.7, 1.4], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1 });
+    if (kinds.bush.veg) {
+      // understory: veg/banana_a, banana_b (~3.5 m), alocasia (~1.6 m), palm_young (~2.8 m), weighted
+      const w = { banana_a: 0.2, banana_b: 0.25, alocasia: 0.38, palm_young: 0.17 };
+      const cum = []; let acc = 0;
+      for (const n of kinds.bush.names) { acc += w[n] ?? 0.25; cum.push(acc); }
+      const pick = (x, z, h, r) => { const t = r() * acc; let i = 0; while (i < cum.length - 1 && t > cum[i]) i++; return { variant: i }; };
+      scatter('bush', Math.round(1700 * D), (x, z, h, r) => r() < 0.4 + 0.6 * jungle(x, z), [0.72, 1.15], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1, pick });
+    } else {
+      scatter('bush', Math.round(1700 * D), (x, z, h, r) => r() < 0.4 + 0.6 * jungle(x, z), [0.7, 1.4], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1 });
+    }
     scatter('berry', Math.round(260 * D + 40), (x, z, h, r) => r() < 0.6, [0.8, 1.2], { minH: 5, maxH: 100, maxSlope: 0.35, sink: 0.1 });
-    scatter('fern', Math.round(2300 * D), (x, z, h, r) => r() < jungle(x, z) * 1.2, [0.7, 1.5], { minH: 4, maxH: 120, maxSlope: 0.45, sink: 0.05 });
+    scatter('fern', Math.round(2300 * D), (x, z, h, r) => r() < jungle(x, z) * 1.2, kinds.fern.veg ? [0.8, 1.7] : [0.7, 1.5], { minH: 4, maxH: 120, maxSlope: 0.45, sink: 0.05 });
     await tick();
     onProgress?.(0.7, 'Placing rocks');
     scatter('rock', Math.round(380 * D + 60), (x, z, h, r) => r() < 0.6, [0.7, 2.4], { minH: 0.4, maxH: 240, maxSlope: 0.7, sink: 0.4 });
@@ -93,7 +126,7 @@ export class Vegetation {
     await tick();
     onProgress?.(0.85, 'Finalizing foliage');
     for (const cell of this.cells.values()) this.finalizeCell(cell, kinds);
-    this.buildGrass();
+    if (hasAsset('veg/grass_clump')) this.buildCardGrass(); else this.buildGrass();
     onProgress?.(1, 'Foliage ready');
   }
 
@@ -111,14 +144,38 @@ export class Vegetation {
       kinds[kind] = { variants, lo: loFn(variants[0]) };
       for (const p of kinds[kind].lo) this.patchFoliage(p.material, kind);
     };
-    mk('palm', ['palm_a', 'palm_b'], (v) => loPalm(v), fallbackPalm);
-    mk('tree', ['tree_broadleaf'], (v) => loTree(v), fallbackTree);
-    mk('bush', ['bush'], (v) => v, fallbackBush);
+    // Photoreal web/assets/veg/* models: real-world scale, a matching <name>_lod1 per variant, wind weights in COLOR_0.
+    // names: 'asset' or ['asset', windKind] (wind kinds: see WIND_PRESETS in vegmaterial.js)
+    const mkVeg = (kind, names, defWind) => {
+      const variants = [], los = [], used = [];
+      for (const entry of names) {
+        const [n, wind] = Array.isArray(entry) ? entry : [entry, defWind];
+        const parts = hasAsset('veg/' + n) ? bakeAssetParts('veg/' + n) : null;
+        if (!parts?.length) continue;
+        const lo = hasAsset(`veg/${n}_lod1`) ? bakeAssetParts(`veg/${n}_lod1`) : null;
+        for (const p of [...parts, ...(lo || [])]) this.prepVegMaterial(p.material, wind);
+        variants.push(parts); los.push(lo); used.push(n);
+      }
+      if (!variants.length) return false;
+      kinds[kind] = { variants, los, lo: null, names: used, veg: true };
+      return true;
+    };
+    this.mkVeg = mkVeg;
+    if (!mkVeg('palm', ['palm_tall', 'palm_medium', 'palm_beach_lean'], 'palm')) mk('palm', ['palm_a', 'palm_b'], (v) => loPalm(v), fallbackPalm);
+    if (!mkVeg('tree', ['tree_tropical_a', 'tree_tropical_b'], 'tree')) mk('tree', ['tree_broadleaf'], (v) => loTree(v), fallbackTree);
+    if (!mkVeg('bush', [['banana_a', 'banana'], ['banana_b', 'banana'], ['alocasia', 'plant'], ['palm_young', 'palm']], 'plant')) mk('bush', ['bush'], (v) => v, fallbackBush);
     mk('berry', ['bush'], (v) => v, fallbackBush);
-    mk('fern', ['fern'], (v) => v, fallbackFern);
+    if (!mkVeg('fern', ['fern'], 'plant')) mk('fern', ['fern'], (v) => v, fallbackFern);
     kinds.rock = { variants: [fallbackRock(1), fallbackRock(2), fallbackRock(3)], lo: null };
     this.kinds = kinds;
     return kinds;
+  }
+
+  prepVegMaterial(mat, wind) {
+    if (!mat || this.patchedMats.has(mat)) return;
+    this.patchedMats.add(mat);
+    dedupeTextures(mat);
+    patchVegMaterial(mat, { kind: wind });
   }
 
   patchFoliage(mat, kind) {
@@ -151,13 +208,13 @@ export class Vegetation {
     mat.customProgramCacheKey = () => `veg-${kind}-${leafy}`;
   }
 
-  addInstance(kind, x, y, z, rotY, scale, tiltX, tiltZ, rand) {
+  addInstance(kind, x, y, z, rotY, scale, tiltX, tiltZ, rand, forceVariant) {
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     const k = ci + ',' + cj;
     let cell = this.cells.get(k);
     if (!cell) { cell = { key: k, cx: (ci + 0.5) * CELL, cz: (cj + 0.5) * CELL, items: {}, meshes: {}, hi: [], lo: [] }; this.cells.set(k, cell); }
     const kinds = this.kinds;
-    const variant = Math.floor(rand() * kinds[kind].variants.length);
+    const variant = forceVariant ?? Math.floor(rand() * kinds[kind].variants.length);
     _e.set(tiltX, rotY, tiltZ, 'YXZ');
     _q.setFromEuler(_e);
     const sy = kind === 'rock' ? scale * (0.6 + rand() * 0.5) : scale;
@@ -197,32 +254,60 @@ export class Vegetation {
         }
         im.castShadow = kind !== 'fern';
         im.receiveShadow = true;
+        if (part.material.userData?.vegPatched) im.customDepthMaterial = vegDepthMaterial(part.material);
+        if (/coconut/i.test(part.material.name || '')) im.userData.coconut = true;
         im.computeBoundingSphere();
         this.group.add(im);
         cell.hi.push(im);
         cell.meshes[listKey].hi.push(im);
       }
-      const loParts = kinds[kind].lo;
+      const loParts = kinds[kind].los?.[+vi] ?? kinds[kind].lo;
       if (loParts) for (const part of loParts) {
         const im = new THREE.InstancedMesh(part.geometry, part.material, mats.length);
         for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
         im.castShadow = false; im.receiveShadow = false;
+        if (/coconut/i.test(part.material.name || '')) im.userData.coconut = true;
         im.computeBoundingSphere();
         im.visible = false;
         this.group.add(im);
         cell.lo.push(im);
         cell.meshes[listKey].lo.push(im);
       }
+      // far impostors for veg palms / trees (same instance matrices; vertex shader billboards them)
+      const vname = kinds[kind].names?.[+vi];
+      const set = vname && this.impostors?.find((s) => s.meta.items[vname]);
+      if (set) {
+        const im = makeImpostorMesh(set, vname, mats);
+        if (im) {
+          im.visible = false;
+          this.group.add(im);
+          (cell.imp ||= []).push(im);
+          cell.meshes[listKey].imp = im;
+          for (const lo of cell.meshes[listKey].lo) lo.userData.hasImp = true;
+        }
+      }
       // small plants vanish entirely at distance
       cell.smallOnly = cell.smallOnly ?? true;
       if (kind === 'palm' || kind === 'tree' || kind === 'rock') cell.smallOnly = false;
       for (const im of cell.meshes[listKey].hi) im.userData.small = (kind === 'bush' || kind === 'fern' || kind === 'berry');
+      for (const im of cell.meshes[listKey].lo) im.userData.small = kind === 'fern';
     }
+  }
+
+  // hide / show just the coconut cluster of one palm (veg/palm_* keep coconuts in their own material)
+  setCoconutsVisible(node, visible) {
+    const ms = node.cell.meshes[node.listKey];
+    for (const im of [...ms.hi, ...ms.lo]) if (im.userData.coconut) { im.setMatrixAt(node.index, visible ? node.matrix : ZERO); im.instanceMatrix.needsUpdate = true; }
   }
 
   setNodeVisible(node, visible) {
     const ms = node.cell.meshes[node.listKey];
-    for (const im of [...ms.hi, ...ms.lo]) { im.setMatrixAt(node.index, visible ? node.matrix : ZERO); im.instanceMatrix.needsUpdate = true; }
+    for (const im of [...ms.hi, ...ms.lo, ...(ms.imp ? [ms.imp] : [])]) { im.setMatrixAt(node.index, visible ? node.matrix : ZERO); im.instanceMatrix.needsUpdate = true; }
+  }
+
+  async loadImpostors() {
+    const sets = await Promise.all(['palm_impostors', 'tree_impostors'].map((n) => loadImpostorSet('assets/veg/', n).catch(() => null)));
+    return sets.filter(Boolean);
   }
 
   // Ray vs. resource nodes (trunks as cylinders, plants and rocks as spheres).
@@ -275,7 +360,10 @@ export class Vegetation {
     node.hp -= amount;
     const res = { items: {}, depleted: false, dropCoconut: false };
     const T = NODE_TYPES[node.type];
-    if (node.type === 'palm' && node.coconuts > 0 && Math.random() < 0.45) { node.coconuts--; res.dropCoconut = true; }
+    if (node.type === 'palm' && node.coconuts > 0 && Math.random() < 0.45) {
+      node.coconuts--; res.dropCoconut = true;
+      if (node.coconuts === 0) this.setCoconutsVisible(node, false);
+    }
     if (node.hp <= 0) {
       node.alive = false;
       node.respawnAt = performance.now() / 1000 + T.respawn;
@@ -352,6 +440,95 @@ export class Vegetation {
     this.scene.add(this.grass);
   }
 
+  // Alpha-card grass from veg/grass_clump (+ veg/groundcover_clump): instanced clumps that wrap around the camera like
+  // the blade grass (same uHeight / uMask / uCenter uniforms and setGrassTextures API), wind from COLOR_0.r.
+  buildCardGrass() {
+    const AREA = 40;
+    this.grassUniforms = {
+      uTime: this.windUniforms.uTime, uWind: this.windUniforms.uWind, uWindDir: this.windUniforms.uWindDir,
+      uCenter: { value: new THREE.Vector2() }, uArea: { value: AREA },
+      uHeight: { value: null }, uMask: { value: null }, uHalf: { value: 800 },
+      uDensity: { value: 1 },
+    };
+    const group = new THREE.Group(); group.name = 'grass';
+    const fields = [['veg/grass_clump', 11000, [0.5, 1.05], 7], ['veg/groundcover_clump', 2600, [0.6, 1.25], 9]];
+    for (const [name, count, sr, seed] of fields) {
+      const part = hasAsset(name) ? bakeAssetParts(name)?.[0] : null;
+      if (part) group.add(this.makeCardField(part, count, AREA, sr, seed));
+    }
+    this.grass = group;
+    this.scene.add(group);
+  }
+
+  makeCardField(part, count, AREA, sr, seed) {
+    const src = part.geometry;
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const n of ['position', 'normal', 'uv', 'color']) if (src.attributes[n]) geo.setAttribute(n, src.attributes[n]);
+    if (src.index) geo.setIndex(src.index);
+    const rand = mulberry32(seed);
+    const offs = new Float32Array(count * 4), xf = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      offs.set([(rand() - 0.5) * AREA * 2, (rand() - 0.5) * AREA * 2, rand(), rand()], i * 4);
+      const s = sr[0] + rand() * (sr[1] - sr[0]);
+      xf.set([rand() * Math.PI * 2, s, s * (0.75 + rand() * 0.5)], i * 3);
+    }
+    geo.setAttribute('offset', new THREE.InstancedBufferAttribute(offs, 4));
+    geo.setAttribute('xform', new THREE.InstancedBufferAttribute(xf, 3));
+    geo.instanceCount = count;
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    const mat = part.material.clone();
+    dedupeTextures(mat);
+    mat.vertexColors = false; mat.normalMap = null; mat.side = THREE.DoubleSide; mat.alphaTest = mat.alphaTest || 0.5;
+    mat.transparent = false; mat.envMapIntensity = 0.6; mat.roughness = 0.9;
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.grassUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 offset; attribute vec3 xform; attribute vec4 color;
+          uniform float uTime; uniform float uWind; uniform vec2 uWindDir; uniform vec2 uCenter; uniform float uArea;
+          uniform sampler2D uHeight; uniform sampler2D uMask; uniform float uHalf; uniform float uDensity;
+          varying float vTint;`)
+        .replace('#include <beginnormal_vertex>', `
+          float gc = cos(xform.x), gs = sin(xform.x);
+          vec3 objectNormal = vec3(gc * normal.x + gs * normal.z, normal.y, -gs * normal.x + gc * normal.z);`)
+        .replace('#include <begin_vertex>', `
+          vec2 wpos = uCenter + mod(offset.xy - uCenter + uArea, uArea * 2.0) - uArea;
+          vec2 huv = (wpos + uHalf) / (2.0 * uHalf);
+          float ground = texture2D(uHeight, huv).r;
+          float mask = texture2D(uMask, huv).r;
+          float dist = length(wpos - uCenter);
+          float fade = 1.0 - smoothstep(uArea * 0.6, uArea * 0.97, dist);
+          float keep = step(offset.z, mask * uDensity) * fade;
+          float sz = keep * (0.55 + mask * 0.6);
+          vec3 transformed = vec3(gc * position.x + gs * position.z, position.y, -gs * position.x + gc * position.z);
+          transformed.xz *= xform.y * sz; transformed.y *= xform.z * sz;
+          float ph = dot(wpos, vec2(0.35, 0.25));
+          float gust = 0.55 + 0.45 * sin(uTime * 0.6 + ph * 0.15);
+          vec2 bend = uWindDir * (0.6 + 0.4 * sin(uTime * 2.2 + ph)) * gust + vec2(sin(uTime * 5.1 + wpos.x * 1.3), cos(uTime * 4.3 + wpos.y * 1.1)) * 0.15;
+          transformed.xz += bend * 0.16 * uWind * color.r * xform.z * sz;
+          transformed.xz += wpos;
+          transformed.y += ground - 0.04;
+          // colour patches: lush / yellowing / dry, from world position + a little per clump
+          float pn = sin(wpos.x * 0.051 + 1.3) * sin(wpos.y * 0.043 + 0.4) + 0.5 * sin(wpos.x * 0.13 + wpos.y * 0.11);
+          vTint = clamp(0.38 + 0.32 * pn + (offset.w - 0.5) * 0.45, 0.0, 1.0);`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vTint;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= mix(vec3(0.82, 1.0, 0.8), vec3(1.3, 1.1, 0.68), vTint);`)
+        .replace('#include <alphatest_fragment>', `
+          { vec2 tsz = vec2(textureSize(map, 0)); vec2 dx = dFdx(vMapUv * tsz), dy = dFdy(vMapUv * tsz);
+            diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.3; }
+          #include <alphatest_fragment>`)
+        // cards are lit as a canopy facing up from both sides (no back-face flip into darkness)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+    };
+    mat.customProgramCacheKey = () => 'veg-cardgrass';
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
   setGrassTextures(heightTex, maskTex) {
     this.grassUniforms.uHeight.value = heightTex;
     this.grassUniforms.uMask.value = maskTex;
@@ -362,6 +539,7 @@ export class Vegetation {
     this.grass.visible = !!s.grass;
     this.grassUniforms.uDensity.value = 0.5 + s.vegetation * 0.5;
     this.hiDist = s.quality === 'low' ? 120 : s.quality === 'medium' ? 160 : s.quality === 'ultra' ? 260 : 200;
+    this.impDist = s.quality === 'low' ? 280 : s.quality === 'medium' ? 360 : s.quality === 'ultra' ? 560 : 420;
   }
 
   update(dt, time, camera, wind = 1) {
@@ -374,7 +552,9 @@ export class Vegetation {
       const inView = d < this.viewDistance;
       const hi = d < this.hiDist;
       for (const im of cell.hi) im.visible = inView && (hi || (!cell.lo.length && (!im.userData.small || d < this.hiDist * 1.5)));
-      for (const im of cell.lo) im.visible = inView && !hi;
+      const far = d >= this.impDist;
+      for (const im of cell.lo) im.visible = inView && !hi && !(far && im.userData.hasImp) && !(im.userData.small && d > this.hiDist * 1.5);
+      if (cell.imp) for (const im of cell.imp) im.visible = inView && far;
     }
     // respawn depleted nodes
     this._respawnTimer = (this._respawnTimer || 0) - dt;

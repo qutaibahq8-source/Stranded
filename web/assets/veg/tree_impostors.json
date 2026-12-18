@@ -1,0 +1,29 @@
+{
+ "frames": 8,
+ "frame": 256,
+ "atlas": [
+  2048,
+  512
+ ],
+ "items": {
+  "tree_tropical_a": {
+   "row": 0,
+   "size": 16.722,
+   "centerY": 5.712,
+   "minY": -0.44,
+   "maxY": 11.864,
+   "radius": 8.197
+  },
+  "tree_tropical_b": {
+   "row": 1,
+   "size": 20.978,
+   "centerY": 5.529,
+   "minY": -0.699,
+   "maxY": 11.756,
+   "radius": 10.283
+  }
+ },
+ "albedo": "tree_impostors.png",
+ "normal": "tree_impostors_n.jpg",
+ "doc": "Impostor atlas: one row per item, one column per view; view k was rendered by an orthographic camera at object-space direction (sin(k*2pi/N), 0, cos(k*2pi/N)) looking at the Y axis. Frame k for a viewer at world angle a = atan2(dx, dz) (object->camera) of an instance with yaw psi is round((a - psi) / (2pi/N)) mod N. Each frame is a square of `size` metres centred at height `centerY` above the asset origin (billboard: cylindrical, rotate about Y to face the camera; image right = camera right). Albedo is unlit sRGB with alpha cut-out (alphaTest 0.5) and canopy occlusion baked in; the normal atlas is in frame space (x right, y up, z toward the viewer) = tangent space of the billboard quad, so it works as a regular normalMap. See web/js/world/vegimpostor.js."
+}
