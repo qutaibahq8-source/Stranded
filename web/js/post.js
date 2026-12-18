@@ -1,7 +1,8 @@
 // Post-processing chain: render -> bloom -> grade (vignette, grain, underwater, damage) -> tonemap/sRGB -> AA.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { ATMO_GLSL } from './world/atmosphere.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -56,13 +57,93 @@ const GradeShader = {
     }`,
 };
 
+// Renders the scene into a fixed target that keeps its depth texture for the passes that need it.
+class ScenePass extends Pass {
+  constructor(scene, camera, target) { super(); this.scene = scene; this.camera = camera; this.target = target; this.needsSwap = false; }
+  render(renderer) {
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+  }
+}
+
+// Aerial perspective: haze from the depth buffer, coloured by the sky in the same direction, thinning with
+// altitude (exponential height fog with an extra low mist layer). Sky pixels are left alone.
+const AerialShader = {
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: ATMO_GLSL + `
+    uniform sampler2D tColor; uniform sampler2D tDepth;
+    uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uCamPos;
+    uniform float uFogD; uniform float uFogH; uniform float uMistD; uniform float uMistH; uniform float uUnder; uniform float uOn;
+    varying vec2 vUv;
+    float heightOD(float density, float H, float camY, float dy, float dist) {
+      float k = 1.0 / H;
+      float x = dy * k;
+      float fall = abs(x) > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
+      return density * dist * exp(-camY * k) * fall;
+    }
+    void main() {
+      vec4 c = texture2D(tColor, vUv);
+      float z = texture2D(tDepth, vUv).x;
+      if (z < 0.9999995 && uOn > 0.5) {
+        vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+        vp.xyz /= vp.w;
+        vec3 off = mat3(uCamWorld) * vp.xyz;
+        float dist = length(off);
+        vec3 dir = off / max(dist, 1e-4);
+        if (uUnder > 0.5) {
+          float T = exp(-dist * 0.07);
+          c.rgb = c.rgb * T + vec3(0.004, 0.05, 0.065) * (1.0 - T);
+        } else {
+          float camY = max(uCamPos.y, -20.0);
+          float od = heightOD(uFogD, uFogH, camY, off.y, dist) + heightOD(uMistD, uMistH, camY, off.y, dist);
+          float T = exp(-od);
+          c.rgb = c.rgb * T + atmoRadiance(dir) * (1.0 - T);
+        }
+      }
+      gl_FragColor = c;
+    }`,
+};
+
+class AerialPass extends Pass {
+  constructor(sceneTarget, camera) {
+    super();
+    this.source = sceneTarget; this.camera = camera;
+    this.uniforms = {
+      tColor: { value: null }, tDepth: { value: null },
+      uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() },
+      uFogD: { value: 1 / 9000 }, uFogH: { value: 900 }, uMistD: { value: 0 }, uMistH: { value: 40 }, uUnder: { value: 0 }, uOn: { value: 1 },
+    };
+    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: AerialShader.vertexShader, fragmentShader: AerialShader.fragmentShader, depthTest: false, depthWrite: false });
+    this.fsQuad = new FullScreenQuad(this.material);
+  }
+  setSky(sky) {
+    // share the atmosphere uniforms by reference, then rebuild the material so they are picked up
+    Object.assign(this.uniforms, sky.uniforms);
+    this.sky = sky;
+  }
+  render(renderer, writeBuffer) {
+    const u = this.uniforms, cam = this.camera;
+    u.tColor.value = this.source.texture; u.tDepth.value = this.source.depthTexture;
+    u.uProjInv.value.copy(cam.projectionMatrixInverse); u.uCamWorld.value.copy(cam.matrixWorld);
+    u.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
+    if (this.sky) { const f = this.sky.fog; u.uFogD.value = f.density; u.uFogH.value = f.height; u.uMistD.value = f.mist; u.uMistH.value = f.mistHeight; }
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.fsQuad.render(renderer);
+  }
+}
+
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     this.composer = new EffectComposer(renderer);
-    this.renderPass = new RenderPass(scene, camera);
-    this.composer.addPass(this.renderPass);
     const size = renderer.getSize(new THREE.Vector2());
+    const pr = renderer.getPixelRatio();
+    this.sceneRT = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(size.x * pr, size.y * pr) });
+    this.renderPass = new ScenePass(scene, camera, this.sceneRT);
+    this.composer.addPass(this.renderPass);
+    this.aerial = new AerialPass(this.sceneRT, camera);
+    this.composer.addPass(this.aerial);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.22, 0.45, 1.3);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
@@ -76,12 +157,14 @@ export class Post {
     this.u = this.grade.uniforms;
     this.setAA('smaa');
   }
-  setCamera(camera) { this.renderPass.camera = camera; }
+  setCamera(camera) { this.renderPass.camera = camera; this.aerial.camera = camera; }
+  setSky(sky) { this.aerial.setSky(sky); }
   setAA(mode) { this.smaa.enabled = mode === 'smaa'; this.fxaa.enabled = mode === 'fxaa'; }
   setBloom(on) { this.bloom.enabled = on; }
   setSize(w, h, pr) {
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
+    this.sceneRT.setSize(Math.round(w * pr), Math.round(h * pr));
     this.fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     this.u.uAspect.value = w / h;
   }

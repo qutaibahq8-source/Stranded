@@ -341,6 +341,9 @@ export class Vegetation {
           transformed.xz += sway * uWind * position.y * position.y * 2.0;
           transformed.xz += wpos;
           transformed.y += ground - 0.02;`);
+      // blades are lit as a canopy facing up from both sides (no back-face flip into darkness)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
       this.grassShader = shader;
     };
     this.grass = new THREE.Mesh(geo, mat);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeWaterNormalTexture, makeNoiseTexture } from '../util/textures.js';
 import { GRID, POOL, FALLS, LAVA } from './heightfield.js';
 import { WORLD } from '../data.js';
+import { ATMO_GLSL } from './atmosphere.js';
 
 const WAVES = [ // dirX, dirZ, wavelength, steepness(Q), amplitude
   [0.83, 0.55, 62, 0.55, 0.42],
@@ -37,8 +38,9 @@ const COMMON = /* glsl */`
   }
 `;
 
-export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = false } = {}) {
+export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = false, atmo = {} } = {}) {
   const uniforms = {
+    ...atmo,
     uHeight: { value: heightTex }, uHalf: { value: GRID.half },
     uTime: { value: 0 }, uLevel: { value: level }, uStorm: { value: 0 }, uWaveScale: { value: waves },
     uW0: { value: new THREE.Vector4(WAVES[0][0], WAVES[0][1], WAVES[0][2], WAVES[0][3]) },
@@ -54,8 +56,6 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
     uHorizon: { value: new THREE.Color(0.7, 0.8, 0.9) },
     uZenith: { value: new THREE.Color(0.3, 0.5, 0.8) },
     uAmbient: { value: new THREE.Color(0.6, 0.7, 0.8) },
-    uFogColor: { value: new THREE.Color() },
-    uFogDensity: { value: 0.0004 },
     uReefR: { value: WORLD.reefRadius },
     uFresh: { value: fresh ? 1 : 0 },
     uRain: { value: 0 },
@@ -83,11 +83,11 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
         vWPos = wp.xyz; vDepth = depth;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
-    fragmentShader: COMMON + /* glsl */`
+    fragmentShader: COMMON + ATMO_GLSL + /* glsl */`
       uniform sampler2D uNormal; uniform sampler2D uFoam;
       uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunFactor;
       uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uAmbient;
-      uniform vec3 uFogColor; uniform float uFogDensity; uniform float uReefR; uniform float uFresh; uniform float uRain;
+      uniform float uReefR; uniform float uFresh; uniform float uRain;
       varying vec3 vWPos; varying vec3 vNrm; varying float vDepth; varying float vCrest;
       void main() {
         float depth = uLevel - terrainH(vWPos.xz);
@@ -117,7 +117,7 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
         lit += vec3(0.1, 0.55, 0.5) * sss * 0.6 * uSunFactor;
 
         vec3 R = reflect(-V, N);
-        vec3 sky = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.45));
+        vec3 sky = atmoRadiance(R);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         float spec = pow(max(dot(R, uSunDir), 0.0), 900.0) * 10.0 + pow(max(dot(R, uSunDir), 0.0), 90.0) * 0.35;
         vec3 col = mix(lit, sky, fres * (under ? 0.0 : 1.0)) + uSunColor * spec * uSunFactor * (1.0 - uStorm * 0.85);
@@ -139,9 +139,6 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
         alpha *= smoothstep(-0.02, 0.12, depth);
         if (under) { col = mix(vec3(0.02, 0.22, 0.28), sky * 0.6, pow(max(dot(N, V), 0.0), 2.0)); alpha = 0.92; }
 
-        // fog
-        float f = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-        col = mix(col, uFogColor, f);
         gl_FragColor = vec4(col, alpha);
         #include <colorspace_fragment>
       }`,
@@ -174,9 +171,10 @@ function makeOceanGeometry() {
 }
 
 export class WaterSystem {
-  constructor(scene, heightTex) {
+  constructor(scene, heightTex, sky) {
     this.scene = scene;
-    this.ocean = new THREE.Mesh(makeOceanGeometry(), makeWaterMaterial(heightTex, { level: 0, waves: 1 }));
+    const atmo = sky ? sky.uniforms : {};
+    this.ocean = new THREE.Mesh(makeOceanGeometry(), makeWaterMaterial(heightTex, { level: 0, waves: 1, atmo }));
     this.ocean.renderOrder = 2;
     this.ocean.frustumCulled = false;
     scene.add(this.ocean);
@@ -184,7 +182,7 @@ export class WaterSystem {
     // freshwater pool at the foot of the falls
     const poolGeo = new THREE.CircleGeometry(POOL.r + 4, 48);
     poolGeo.rotateX(-Math.PI / 2);
-    this.pool = new THREE.Mesh(poolGeo, makeWaterMaterial(heightTex, { level: POOL.level, waves: 0, fresh: true }));
+    this.pool = new THREE.Mesh(poolGeo, makeWaterMaterial(heightTex, { level: POOL.level, waves: 0, fresh: true, atmo }));
     this.pool.position.set(POOL.x, POOL.level, POOL.z);
     this.pool.renderOrder = 2;
     scene.add(this.pool);
@@ -272,13 +270,11 @@ export class WaterSystem {
       u.uStorm.value = weather.storm;
       u.uRain.value = weather.rain;
       u.uSunDir.value.copy(sky.sunFactor > 0.02 ? sky.sunDir : sky.moonDir);
-      u.uSunColor.value.copy(sky.sun.color).multiplyScalar(Math.min(1.4, sky.sun.intensity / 2.4 + 0.05));
+      u.uSunColor.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity / 3.0);
       u.uSunFactor.value = Math.max(sky.sunFactor, 0.25 * (1 - sky.sunFactor));
       u.uHorizon.value.copy(sky.horizonColor);
       u.uZenith.value.copy(sky.zenithColor);
-      u.uAmbient.value.copy(sky.hemi.color).multiplyScalar(Math.min(1.2, sky.hemi.intensity));
-      u.uFogColor.value.copy(this.scene.fog.color);
-      u.uFogDensity.value = this.scene.fog.density;
+      u.uAmbient.value.copy(sky.ambientColor).multiplyScalar(Math.PI);
     }
     this.fallsUniforms.uTime.value = time;
     this.fallsUniforms.uLight.value.setScalar(0.25 + 0.75 * sky.sunFactor);

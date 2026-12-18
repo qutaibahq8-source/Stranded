@@ -260,6 +260,20 @@ export function biomeAt(x, z, h, slope) {
   return [r, g, b, rough];
 }
 
+// Terrain material control masks (0..1) for the splat shader:
+// [dirt (camps, airstrip), jungle floor vs open grass, red scoria near the crater rim, coral patches on the lagoon floor]
+export function ctrlAt(x, z, h) {
+  const dirt = dirtAt(x, z);
+  const n = N3.fbm(x * 0.006, z * 0.006, 3) * 0.5 + 0.5;
+  const nf = N2.noise(x * 0.05, z * 0.05) * 0.5 + 0.5;
+  // jungle floor fills the lower and middle slopes; open grassy glades break it up, more of them up high
+  const jungle = smoothstep(0.38, 0.58, n + nf * 0.12 + (h < 70 ? 0.1 : -0.12) - (h < 9 ? 0.25 : 0));
+  const dp = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
+  const scoria = (1 - smoothstep(40, 130, dp)) * smoothstep(140, 195, h) * (0.4 + 0.6 * nf) + (1 - smoothstep(18, 40, dp)) * 0.6;
+  const coral = smoothstep(0.5, 0.78, N1.noise(x * 0.05, z * 0.05) * 0.5 + 0.5) * smoothstep(-5.5, -0.8, h) * (h < -0.5 ? 1 : 0);
+  return [dirt, jungle, Math.min(1, scoria), coral];
+}
+
 function dirtAt(x, z) {
   let w = 0;
   const ds = distToSegment(x, z, AIRSTRIP.ax, AIRSTRIP.az, AIRSTRIP.bx, AIRSTRIP.bz);

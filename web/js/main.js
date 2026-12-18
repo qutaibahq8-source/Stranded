@@ -216,20 +216,20 @@ async function boot() {
   await loadAssets((p, label) => prog(0.03, 0.4)(p, `Loading ${label}`));
 
   const terrain = new Terrain(scene);
-  await terrain.build(prog(0.22, 0.5));
+  await terrain.build(prog(0.4, 0.6));
   G.terrain = terrain;
 
   ui.setLoading(0.52, 'Painting the sky');
   await tick0();
   const sky = new SkySystem(scene, renderer);
   G.sky = sky;
-  const water = new WaterSystem(scene, terrain.heightTexture);
+  const water = new WaterSystem(scene, terrain.heightTexture, sky);
   G.water = water;
   const collision = new CollisionWorld();
   G.collision = collision;
   const veg = new Vegetation(scene, collision, G.settings);
   G.veg = veg;
-  await veg.build(prog(0.55, 0.78));
+  await veg.build(prog(0.62, 0.8));
   veg.setGrassTextures(terrain.heightTexture, terrain.grassTexture);
 
   ui.setLoading(0.8, 'Gathering the Red Tide');
@@ -237,6 +237,7 @@ async function boot() {
   G.weather = new Weather(scene, sky, audio);
   G.fx = new FX(scene);
   post = new Post(renderer, scene, camera);
+  post.setSky(sky);
   G.post = post;
   G.inventory = new Inventory(bus);
   G.player = new Player(G);
@@ -632,6 +633,7 @@ function tick(dt) {
   if (st === 'title') setTitleCamera(dt);
   if (st === 'intro' || st === 'ending') G.cutscene.update(dt);
   if (st === 'playing') tickPlaying(dt);
+  if (G.debugCam) { const c = G.debugCam; camera.position.set(c.pos[0], c.pos[1], c.pos[2]); camera.up.set(0, 1, 0); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.fov = c.fov || 60; camera.updateProjectionMatrix(); }
   if (st === 'dead') { G.ai.update(dt); G.player.pitch = damp(G.player.pitch, 0.6, 1, dt); camera.position.y = damp(camera.position.y, G.player.pos.y + 0.3, 2, dt); camera.rotation.z = damp(camera.rotation.z, 0.5, 2, dt); }
   if (st === 'flight') {
     G.plane.updateFlight(dt, input);
@@ -645,6 +647,8 @@ function tick(dt) {
   const u = post.u;
   const P = G.player;
   u.uUnderwater.value = st === 'playing' && P.underwater ? 1 : 0;
+  post.aerial.uniforms.uUnder.value = u.uUnderwater.value;
+  renderer.toneMappingExposure = clamp(G.settings.brightness, 0.6, 1.6) * G.sky.exposure;
   u.uLowHealth.value = st === 'playing' ? clamp(1 - P.health / 35, 0, 1) : 0;
   u.uDamage.value = Math.max(0, u.uDamage.value - dt * 1.4);
   u.uFlash.value = Math.max(0, u.uFlash.value - dt * 2.5);

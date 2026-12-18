@@ -1,9 +1,17 @@
 // Terrain mesh: chunked LOD heightfield with biome vertex colors, detail noise and lagoon caustics.
 import * as THREE from 'three';
-import { GRID, buildGrid, getGrid, biomeAt, heightAt, POOL, isFreshWater } from './heightfield.js';
+import { GRID, buildGrid, getGrid, biomeAt, ctrlAt, heightAt, POOL, isFreshWater } from './heightfield.js';
+import { fetchBitmap } from '../assets.js';
 import { makeNoiseTexture } from '../util/textures.js';
 
 const CHUNK = 64; // cells per chunk side
+
+// Photo-scanned ground materials (Poly Haven, CC0) packed by tools/fetch_terrain.py; order = texture-array layer.
+export const TERRAIN_LAYERS = ['sand', 'wetsand', 'grass', 'jungle', 'dirt', 'basalt', 'rock', 'ash', 'scoria', 'reef'];
+const L_SCALE = [3.4, 4.2, 2.4, 3.2, 3.4, 8.0, 12.0, 4.2, 3.6, 4.5];          // metres per texture tile
+const L_TINT = [[1.42, 1.32, 1.12], [1.12, 1.06, 0.98], [0.95, 1.12, 0.72], [0.92, 0.98, 0.84], [1.0, 0.96, 0.9],
+  [1.05, 1.04, 1.08], [0.95, 0.94, 0.98], [0.95, 0.92, 0.9], [1.0, 0.92, 0.88], [1.25, 1.2, 1.08]];
+const L_NSTR = [0.9, 0.7, 0.8, 1.1, 1.1, 1.4, 1.3, 1.0, 0.9, 1.0];          // normal-map strength
 
 export class Terrain {
   constructor(scene) {
@@ -47,6 +55,9 @@ export class Terrain {
     }
     this.normals = nrm; this.colors = col;
 
+    onProgress?.(0.8, 'Laying the sand');
+    await this.loadLayers(this.layerSize || 1024);
+    this.ctrlTexture = this.makeCtrlTexture(grid);
     this.material = this.makeMaterial();
     const chunks = (n - 1) / CHUNK;
     let made = 0;
@@ -127,9 +138,62 @@ export class Terrain {
     return geo;
   }
 
+  // Decode the packed JPGs into two RGBA texture arrays:
+  //   uAlb: rgb albedo (sRGB), a = height;  uMat: rg = normal xy, b = roughness
+  async loadLayers(size) {
+    const N = TERRAIN_LAYERS.length;
+    const alb = new Uint8Array(size * size * 4 * N), mat = new Uint8Array(size * size * 4 * N);
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const read = (bmp) => { ctx.clearRect(0, 0, size, size); ctx.drawImage(bmp, 0, 0, size, size); bmp.close?.(); return ctx.getImageData(0, 0, size, size).data; };
+    await Promise.all(TERRAIN_LAYERS.map(async (name, li) => {
+      const [a, m, h] = await Promise.all(['a', 'm', 'h'].map((k) => fetchBitmap(`terrain/${name}_${k}.jpg`)));
+      const off = li * size * size * 4;
+      const da = read(a); alb.set(da, off);
+      const dh = read(h); for (let i = 0; i < size * size; i++) alb[off + i * 4 + 3] = dh[i * 4];
+      mat.set(read(m), off);
+    }));
+    const mk = (data, srgb) => {
+      const t = new THREE.DataArrayTexture(data, size, size, N);
+      t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true; t.anisotropy = 8;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      return t;
+    };
+    this.albArray = mk(alb, true);
+    this.matArray = mk(mat, false);
+  }
+
+  // control masks at grid resolution: r = dirt, g = jungle floor, b = scoria, a = coral
+  makeCtrlTexture(grid) {
+    const n = GRID.n;
+    const data = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = -GRID.half + i * GRID.step, z = -GRID.half + j * GRID.step;
+      const c = ctrlAt(x, z, grid[j * n + i]);
+      const k = (j * n + i) * 4;
+      data[k] = c[0] * 255; data[k + 1] = c[1] * 255; data[k + 2] = c[2] * 255; data[k + 3] = c[3] * 255;
+    }
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }
+
   makeMaterial() {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     this.uniforms.uDetail.value = makeNoiseTexture(256, 11);
+    Object.assign(this.uniforms, {
+      uAlb: { value: this.albArray }, uMat: { value: this.matArray }, uCtrl: { value: this.ctrlTexture },
+      uHalf: { value: GRID.half },
+      uScale: { value: L_SCALE.map((v) => 1 / v) },
+      uTint: { value: L_TINT.map((c) => new THREE.Vector3(...c)) },
+      uNStr: { value: L_NSTR.slice() },
+      uWet: { value: 0 },
+    });
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -137,8 +201,11 @@ export class Terrain {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvWNrm = normal;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
+          precision highp sampler2DArray;
           varying float vRough; varying vec3 vWPos; varying vec3 vWNrm;
-          uniform sampler2D uDetail; uniform float uTime; uniform float uSun;
+          uniform sampler2D uDetail; uniform float uTime; uniform float uSun; uniform float uWet;
+          uniform sampler2DArray uAlb; uniform sampler2DArray uMat; uniform sampler2D uCtrl; uniform float uHalf;
+          uniform float uScale[10]; uniform vec3 uTint[10]; uniform float uNStr[10];
           float causticLayer(vec2 p, float t) {
             vec2 i = p; float c = 1.0; float inten = 0.005;
             for (int n = 0; n < 3; n++) {
@@ -148,34 +215,125 @@ export class Terrain {
             }
             c /= 3.0; c = 1.17 - pow(c, 1.4);
             return clamp(pow(abs(c), 8.0), 0.0, 2.0);
-          }`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          {
-            vec3 d1 = texture2D(uDetail, vWPos.xz * 0.21).rgb;
-            vec3 d2 = texture2D(uDetail, vWPos.xz * 0.031).rgb;
-            float steep = 1.0 - clamp(vWNrm.y, 0.0, 1.0);
-            vec3 d3 = texture2D(uDetail, vec2(vWPos.x + vWPos.z, vWPos.y) * 0.12).rgb;
-            float detail = mix(d1.r * 0.6 + d2.g * 0.4, d3.b, smoothstep(0.25, 0.5, steep));
-            // cliffs: paint rock per pixel from the true face slope, so coarse distant triangles that span
-            // beach and cliff don't interpolate into sand-coloured teeth
-            vec3 gN = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
-            float cliff = smoothstep(0.4, 0.6, 1.0 - abs(gN.y)) * smoothstep(0.2, 1.2, vWPos.y);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.092, 0.086, 0.078) * (0.75 + 0.5 * d3.g), cliff);
-            diffuseColor.rgb *= 0.72 + 0.56 * detail;
-            // sparkle of grass tufts vs dirt
-            float grassy = smoothstep(0.2, 0.0, steep) * step(4.0, vWPos.y) * step(vWPos.y, 110.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.85, 1.08, 0.75), grassy * smoothstep(0.55, 0.75, d1.g));
-            // underwater caustics + depth darkening
-            float depth = -vWPos.y;
-            if (depth > 0.02 && vWPos.y > -25.0) {
-              float c = causticLayer(mod(vWPos.xz * 0.45, 6.2831) , uTime * 0.6 + 23.0);
-              float c2 = causticLayer(mod(vWPos.xz * 0.27 + 2.0, 6.2831), uTime * 0.45);
-              float k = smoothstep(0.0, 0.6, depth) * exp(-depth * 0.18) * uSun;
-              diffuseColor.rgb *= 1.0 + (c * 0.55 + c2 * 0.35) * k * 1.6;
-              diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.92, 0.95), smoothstep(0.0, 3.0, depth));
+          }
+          // planar sample with Quilez-style tile breaking (two offset lookups blended by a noise value k)
+          void planarNT(float layer, vec2 uv, vec2 gx, vec2 gy, float k, out vec4 a, out vec4 m) {
+            float l = k * 8.0; float fi = floor(l); float f = fract(l);
+            vec2 oa = sin(vec2(3.0, 7.0) * fi), ob = sin(vec2(3.0, 7.0) * (fi + 1.0));
+            vec4 a1 = textureGrad(uAlb, vec3(uv + oa, layer), gx, gy);
+            vec4 a2 = textureGrad(uAlb, vec3(uv + ob, layer), gx, gy);
+            float b = smoothstep(0.2, 0.8, f - 0.1 * dot(a1.rgb - a2.rgb, vec3(1.0)));
+            a = mix(a1, a2, b);
+            m = mix(textureGrad(uMat, vec3(uv + oa, layer), gx, gy), textureGrad(uMat, vec3(uv + ob, layer), gx, gy), b);
+          }
+          // one layer: albedo+height, roughness and a world-space normal offset
+          void sampleLayer(int li, vec3 wp, vec3 dWx, vec3 dWy, vec3 Ng, float k, out vec4 alb, out float rgh, out vec3 dn) {
+            float sc = uScale[li]; float layer = float(li);
+            vec4 a, m;
+            if (li == 5 || li == 6) {
+              // rock: project from the top and from the two sides, weighted by the surface normal
+              vec3 bw = pow(abs(Ng), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
+              vec4 at, mt; planarNT(layer, wp.xz * sc, dWx.xz * sc, dWy.xz * sc, k, at, mt);
+              vec4 ax = textureGrad(uAlb, vec3(wp.zy * sc, layer), dWx.zy * sc, dWy.zy * sc);
+              vec4 mx = textureGrad(uMat, vec3(wp.zy * sc, layer), dWx.zy * sc, dWy.zy * sc);
+              vec4 az = textureGrad(uAlb, vec3(wp.xy * sc, layer), dWx.xy * sc, dWy.xy * sc);
+              vec4 mz = textureGrad(uMat, vec3(wp.xy * sc, layer), dWx.xy * sc, dWy.xy * sc);
+              a = at * bw.y + ax * bw.x + az * bw.z;
+              m = mt * bw.y + mx * bw.x + mz * bw.z;
+              vec2 tt = mt.xy * 2.0 - 1.0, tx = mx.xy * 2.0 - 1.0, tz = mz.xy * 2.0 - 1.0;
+              dn = (vec3(tt.x, 0.0, tt.y) * bw.y + vec3(0.0, tx.y, tx.x) * sign(Ng.x) * bw.x + vec3(tz.x, tz.y, 0.0) * sign(Ng.z) * bw.z);
+            } else {
+              planarNT(layer, wp.xz * sc, dWx.xz * sc, dWy.xz * sc, k, a, m);
+              vec2 t = m.xy * 2.0 - 1.0;
+              dn = vec3(t.x, 0.0, t.y);
             }
+            alb = vec4(a.rgb * uTint[li], a.a);
+            rgh = m.b;
+            dn *= uNStr[li];
+          }
+          vec3 tNormalW; float tRough;`)
+        .replace('#include <color_fragment>', `
+          {
+            vec3 wp = vWPos;
+            vec3 dWx = dFdx(wp), dWy = dFdy(wp);
+            vec3 Ng = normalize(vWNrm);
+            vec3 gN = normalize(cross(dWx, dWy)); gN *= sign(gN.y + 1e-4);
+            float h = wp.y;
+            float slope = 1.0 - min(Ng.y, gN.y);
+            vec4 ctrl = texture2D(uCtrl, (wp.xz + uHalf) / (2.0 * uHalf));
+            float nM = texture2D(uDetail, wp.xz * 0.0035).r;
+            float nS = texture2D(uDetail, wp.xz * 0.027).g;
+            float kNT = texture2D(uDetail, wp.xz * 0.011).b;
+
+            // ---- material weights from height, slope and the control masks
+            float w[10];
+            float sandLine = 2.6 + nM * 2.4;
+            float land = smoothstep(sandLine - 0.9, sandLine + 0.9, h);
+            float under = 1.0 - smoothstep(-0.7, -0.15, h);
+            w[0] = (1.0 - land) * (1.0 - under) + under * 0.9;
+            w[1] = (1.0 - smoothstep(0.1, 1.05, h + (nS - 0.5) * 0.5)) * smoothstep(-2.2, -0.3, h) * 1.5;
+            w[9] = under * ctrl.a * 2.0;
+            float veg = land * (1.0 - smoothstep(92.0, 128.0, h + nM * 22.0));
+            w[2] = veg * (1.0 - ctrl.g);
+            w[3] = veg * ctrl.g;
+            w[4] = ctrl.r * 1.8;
+            float ash = land * smoothstep(96.0, 140.0, h + nM * 24.0);
+            w[7] = ash * (1.0 - ctrl.b);
+            w[8] = ctrl.b * 1.6 * land;
+            float rockT = smoothstep(0.3, 0.5, slope + (nS - 0.5) * 0.14) * smoothstep(-0.5, 1.5, h);
+            float basaltK = clamp(1.0 - smoothstep(14.0, 40.0, h) + ash + smoothstep(0.55, 0.8, slope) + (nM - 0.5), 0.0, 1.0);
+            w[5] = rockT * basaltK * 2.2;
+            w[6] = rockT * (1.0 - basaltK) * 2.2;
+            for (int i = 0; i < 10; i++) if (i != 5 && i != 6) w[i] *= (1.0 - rockT * 0.92);
+
+            // ---- strongest three layers
+            int i0 = 0, i1 = 0, i2 = 0; float s0 = -1.0, s1 = -1.0, s2 = -1.0;
+            for (int i = 0; i < 10; i++) {
+              float v = w[i];
+              if (v > s0) { s2 = s1; i2 = i1; s1 = s0; i1 = i0; s0 = v; i0 = i; }
+              else if (v > s1) { s2 = s1; i2 = i1; s1 = v; i1 = i; }
+              else if (v > s2) { s2 = v; i2 = i; }
+            }
+            s1 = max(s1, 0.0); s2 = max(s2, 0.0);
+            vec4 A0, A1, A2; float R0, R1, R2; vec3 D0, D1, D2;
+            sampleLayer(i0, wp, dWx, dWy, Ng, kNT, A0, R0, D0);
+            if (s1 > 0.02) sampleLayer(i1, wp, dWx, dWy, Ng, kNT, A1, R1, D1); else { A1 = A0; R1 = R0; D1 = D0; }
+            if (s2 > 0.02) sampleLayer(i2, wp, dWx, dWy, Ng, kNT, A2, R2, D2); else { A2 = A0; R2 = R0; D2 = D0; }
+            // height blend: the taller material wins at the boundary (sand settles between stones)
+            float tot = s0 + s1 + s2 + 1e-4;
+            vec3 sc = vec3(s0, s1, s2) / tot + vec3(A0.a, A1.a, A2.a) * 0.55;
+            float mx = max(sc.x, max(sc.y, sc.z));
+            vec3 bw = max(sc - (mx - 0.22), 0.0); bw /= (bw.x + bw.y + bw.z + 1e-4);
+            vec3 albedo = A0.rgb * bw.x + A1.rgb * bw.y + A2.rgb * bw.z;
+            tRough = R0 * bw.x + R1 * bw.y + R2 * bw.z;
+            vec3 dn = D0 * bw.x + D1 * bw.y + D2 * bw.z;
+
+            // large-scale variation and distance tint toward the biome colour (hides tiling far away)
+            float dist = length(cameraPosition - wp);
+            albedo *= 0.8 + 0.4 * nM;
+            float far = smoothstep(140.0, 900.0, dist);
+            albedo = mix(albedo, vColor.rgb * 0.95, far * 0.45);
+            dn *= 1.0 - far * 0.7;
+
+            // wave-wash wetness just above the waterline
+            float wet = (1.0 - smoothstep(0.0, 0.75 + uWet, h)) * step(-0.25, h);
+            albedo *= mix(1.0, 0.62, wet);
+            tRough = mix(tRough, 0.22, wet);
+
+            // underwater caustics + depth darkening
+            float depth = -h;
+            if (depth > 0.02 && h > -25.0) {
+              float c = causticLayer(mod(wp.xz * 0.45, 6.2831), uTime * 0.6 + 23.0);
+              float c2 = causticLayer(mod(wp.xz * 0.27 + 2.0, 6.2831), uTime * 0.45);
+              float kc = smoothstep(0.0, 0.6, depth) * exp(-depth * 0.18) * uSun;
+              albedo *= 1.0 + (c * 0.55 + c2 * 0.35) * kc * 1.6;
+              albedo *= mix(vec3(1.0), vec3(0.72, 0.92, 0.95), smoothstep(0.0, 3.0, depth));
+            }
+            diffuseColor.rgb = albedo;
+            tNormalW = normalize(Ng + dn * 0.9);
           }`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRough;');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(tRough, 0.05, 1.0);')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);');
       this.shader = shader;
     };
     return mat;
