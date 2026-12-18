@@ -1,0 +1,2949 @@
+{
+ "version": 1,
+ "about": "Scanned CC0 assets (Poly Haven). Meters, +Y up, pivot at base centre, front/cliff face toward +Z. embed = metres of the mesh below y=0 (scan skirt; keep it buried). LOD1 files embed 128 px fallback textures: for best results reuse the LOD0 materials on LOD1 geometry (same UV layout). Cliffs also have a ~6% lod2 (64 px fallback textures) for far distances. dark = mean albedo luminance < 0.2 (reads as basalt).",
+ "totalBytes": 21560176,
+ "assets": {
+  "Barrel_01": {
+   "tris": 2682,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.563,
+    0.88,
+    0.563
+   ],
+   "center": [
+    0.0,
+    0.44,
+    0.0
+   ],
+   "radius": 0.521,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.432,
+    0.137,
+    0.117
+   ],
+   "dark": true,
+   "bytes": 143608,
+   "lod1Bytes": 0,
+   "source": "Barrel_01",
+   "notes": "Red 200 L steel drum, explosive markings."
+  },
+  "Barrel_02": {
+   "tris": 2688,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.488,
+    0.88,
+    0.485
+   ],
+   "center": [
+    0.0,
+    0.44,
+    0.0
+   ],
+   "radius": 0.48,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp",
+    "beach"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.088,
+    0.3,
+    0.472
+   ],
+   "dark": false,
+   "bytes": 110620,
+   "lod1Bytes": 0,
+   "source": "Barrel_02",
+   "notes": "Blue plastic drum."
+  },
+  "ammo_box": {
+   "tris": 4382,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.087,
+    0.177,
+    0.258
+   ],
+   "center": [
+    0.0,
+    0.089,
+    0.0
+   ],
+   "radius": 0.151,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.229,
+    0.145,
+    0.047
+   ],
+   "dark": true,
+   "bytes": 177648,
+   "lod1Bytes": 0,
+   "source": "ammo_box",
+   "notes": "Metal ammo can."
+  },
+  "anthurium_botany_01_a": {
+   "tris": 3999,
+   "lod1": "anthurium_botany_01_a_lod1",
+   "lod1Tris": 879,
+   "bbox": [
+    0.896,
+    0.5,
+    1.142
+   ],
+   "center": [
+    0.0,
+    0.24,
+    0.0
+   ],
+   "radius": 0.616,
+   "embed": 0.01,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.224,
+    0.25,
+    0.114
+   ],
+   "dark": false,
+   "bytes": 134216,
+   "lod1Bytes": 30984,
+   "source": "anthurium_botany_01",
+   "notes": "Tropical anthurium (leaf-cut geometry, opaque double-sided).",
+   "alpha": false
+  },
+  "anthurium_botany_01_b": {
+   "tris": 4000,
+   "lod1": "anthurium_botany_01_b_lod1",
+   "lod1Tris": 880,
+   "bbox": [
+    0.757,
+    0.472,
+    0.572
+   ],
+   "center": [
+    0.0,
+    0.229,
+    0.0
+   ],
+   "radius": 0.446,
+   "embed": 0.007,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.224,
+    0.25,
+    0.114
+   ],
+   "dark": false,
+   "bytes": 134284,
+   "lod1Bytes": 31088,
+   "source": "anthurium_botany_01",
+   "notes": "Tropical anthurium (leaf-cut geometry, opaque double-sided).",
+   "alpha": false
+  },
+  "bark_debris_01_a": {
+   "tris": 1200,
+   "lod1": "bark_debris_01_a_lod1",
+   "lod1Tris": 264,
+   "bbox": [
+    0.185,
+    0.063,
+    0.393
+   ],
+   "center": [
+    0.0,
+    0.033,
+    0.0
+   ],
+   "radius": 0.215,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.394,
+    0.307,
+    0.243
+   ],
+   "dark": false,
+   "bytes": 84920,
+   "lod1Bytes": 25172,
+   "source": "bark_debris_01",
+   "notes": "Bark slab ~0.5 m."
+  },
+  "bark_debris_01_c": {
+   "tris": 1200,
+   "lod1": "bark_debris_01_c_lod1",
+   "lod1Tris": 264,
+   "bbox": [
+    0.143,
+    0.092,
+    0.561
+   ],
+   "center": [
+    0.0,
+    0.05,
+    0.0
+   ],
+   "radius": 0.286,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.406,
+    0.325,
+    0.252
+   ],
+   "dark": false,
+   "bytes": 98472,
+   "lod1Bytes": 28548,
+   "source": "bark_debris_01",
+   "notes": "Bark slab ~0.5 m."
+  },
+  "barrel_03": {
+   "tris": 1473,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.634,
+    0.93,
+    0.639
+   ],
+   "center": [
+    0.0,
+    0.465,
+    0.0
+   ],
+   "radius": 0.56,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp",
+    "beach"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.271,
+    0.341,
+    0.423
+   ],
+   "dark": false,
+   "bytes": 86636,
+   "lod1Bytes": 0,
+   "source": "barrel_03",
+   "notes": "Blue steel drum, rusty."
+  },
+  "boulder_01": {
+   "tris": 6000,
+   "lod1": "boulder_01_lod1",
+   "lod1Tris": 1320,
+   "bbox": [
+    1.276,
+    1.0,
+    1.829
+   ],
+   "center": [
+    0.0,
+    0.428,
+    0.0
+   ],
+   "radius": 1.025,
+   "embed": 0.072,
+   "category": "rock",
+   "biome": [
+    "slope",
+    "jungle",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.442,
+    0.363,
+    0.289
+   ],
+   "dark": false,
+   "bytes": 428184,
+   "lod1Bytes": 60756,
+   "source": "boulder_01",
+   "notes": "1.8 m brown boulder."
+  },
+  "calathea_orbifolia_01_a": {
+   "tris": 2999,
+   "lod1": "calathea_orbifolia_01_a_lod1",
+   "lod1Tris": 659,
+   "bbox": [
+    0.601,
+    0.424,
+    0.526
+   ],
+   "center": [
+    0.0,
+    0.204,
+    0.0
+   ],
+   "radius": 0.357,
+   "embed": 0.009,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.3,
+    0.344,
+    0.179
+   ],
+   "dark": false,
+   "bytes": 114572,
+   "lod1Bytes": 27392,
+   "source": "calathea_orbifolia_01",
+   "notes": "Tropical calathea (leaf-cut geometry, opaque double-sided).",
+   "alpha": false
+  },
+  "calathea_orbifolia_01_b": {
+   "tris": 2399,
+   "lod1": "calathea_orbifolia_01_b_lod1",
+   "lod1Tris": 527,
+   "bbox": [
+    0.347,
+    0.303,
+    0.44
+   ],
+   "center": [
+    0.0,
+    0.146,
+    0.0
+   ],
+   "radius": 0.241,
+   "embed": 0.006,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.3,
+    0.344,
+    0.179
+   ],
+   "dark": false,
+   "bytes": 97496,
+   "lod1Bytes": 22376,
+   "source": "calathea_orbifolia_01",
+   "notes": "Tropical calathea (leaf-cut geometry, opaque double-sided).",
+   "alpha": false
+  },
+  "can_rusted": {
+   "tris": 1500,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.124,
+    0.151,
+    0.125
+   ],
+   "center": [
+    0.0,
+    0.076,
+    0.0
+   ],
+   "radius": 0.098,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp",
+    "beach"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.529,
+    0.459,
+    0.382
+   ],
+   "dark": false,
+   "bytes": 69948,
+   "lod1Bytes": 0,
+   "source": "can_rusted",
+   "notes": "Rusty tin can."
+  },
+  "cardboard_box_01": {
+   "tris": 2500,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.387,
+    0.342,
+    0.516
+   ],
+   "center": [
+    0.0,
+    0.171,
+    0.0
+   ],
+   "radius": 0.348,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.621,
+    0.546,
+    0.398
+   ],
+   "dark": false,
+   "bytes": 134280,
+   "lod1Bytes": 0,
+   "source": "cardboard_box_01",
+   "notes": "Taped cardboard box."
+  },
+  "cement_bag": {
+   "tris": 844,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.462,
+    0.18,
+    0.7
+   ],
+   "center": [
+    0.0,
+    0.09,
+    0.0
+   ],
+   "radius": 0.402,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.768,
+    0.505,
+    0.415
+   ],
+   "dark": false,
+   "bytes": 54084,
+   "lod1Bytes": 0,
+   "source": "cement_bag",
+   "notes": "Cement sack."
+  },
+  "coast_rocks_05": {
+   "tris": 7999,
+   "lod1": "coast_rocks_05_lod1",
+   "lod1Tris": 1759,
+   "bbox": [
+    4.035,
+    1.322,
+    3.748
+   ],
+   "center": [
+    0.0,
+    0.415,
+    0.0
+   ],
+   "radius": 2.321,
+   "embed": 0.246,
+   "category": "rock",
+   "biome": [
+    "shore",
+    "beach"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.361,
+    0.307,
+    0.219
+   ],
+   "dark": false,
+   "bytes": 526276,
+   "lod1Bytes": 77184,
+   "source": "coast_rocks_05",
+   "notes": "4 m flat shore slab on a sandy skirt; skirt is embedded below y=0."
+  },
+  "coastal_cliff_01": {
+   "tris": 15999,
+   "lod1": "coastal_cliff_01_lod1",
+   "lod1Tris": 3519,
+   "bbox": [
+    92.073,
+    10.264,
+    8.999
+   ],
+   "center": [
+    0.0,
+    4.521,
+    0.0
+   ],
+   "radius": 46.491,
+   "embed": 0.611,
+   "category": "cliff",
+   "biome": [
+    "shore",
+    "cliff"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.229,
+    0.205,
+    0.155
+   ],
+   "dark": false,
+   "bytes": 615836,
+   "lod1Bytes": 110932,
+   "source": "coastal_cliff_01",
+   "notes": "92 m sea-cliff strip, ~10 m tall; face toward +Z. Base sits at sea level; back/top edge is open.",
+   "lod2": "coastal_cliff_01_lod2",
+   "lod2Tris": 959,
+   "lod2Bytes": 37772
+  },
+  "coastal_cliff_02": {
+   "tris": 14000,
+   "lod1": "coastal_cliff_02_lod1",
+   "lod1Tris": 3080,
+   "bbox": [
+    40.874,
+    10.068,
+    8.354
+   ],
+   "center": [
+    0.0,
+    4.804,
+    0.0
+   ],
+   "radius": 20.915,
+   "embed": 0.23,
+   "category": "cliff",
+   "biome": [
+    "shore",
+    "cliff"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.312,
+    0.297,
+    0.239
+   ],
+   "dark": false,
+   "bytes": 639356,
+   "lod1Bytes": 101280,
+   "source": "coastal_cliff_02",
+   "notes": "41 m sea-cliff strip, ~10 m tall, grey-green rock with moss; face toward +Z.",
+   "lod2": "coastal_cliff_02_lod2",
+   "lod2Tris": 840,
+   "lod2Bytes": 34768
+  },
+  "crowbar_01": {
+   "tris": 2300,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.04,
+    0.555,
+    0.128
+   ],
+   "center": [
+    0.0,
+    0.278,
+    0.0
+   ],
+   "radius": 0.285,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.308,
+    0.289,
+    0.259
+   ],
+   "dark": false,
+   "bytes": 70964,
+   "lod1Bytes": 0,
+   "source": "crowbar_01",
+   "notes": "Crowbar (standing on its end)."
+  },
+  "dead_tree_trunk": {
+   "tris": 4000,
+   "lod1": "dead_tree_trunk_lod1",
+   "lod1Tris": 880,
+   "bbox": [
+    3.047,
+    0.29,
+    0.276
+   ],
+   "center": [
+    0.0,
+    0.144,
+    0.0
+   ],
+   "radius": 1.529,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "beach",
+    "shore"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.228,
+    0.192,
+    0.13
+   ],
+   "dark": true,
+   "bytes": 197400,
+   "lod1Bytes": 34644,
+   "source": "dead_tree_trunk",
+   "notes": "3 m fallen log, 0.3 m thick (driftwood on beaches)."
+  },
+  "dead_tree_trunk_02": {
+   "tris": 5000,
+   "lod1": "dead_tree_trunk_02_lod1",
+   "lod1Tris": 1100,
+   "bbox": [
+    4.056,
+    1.055,
+    1.055
+   ],
+   "center": [
+    0.0,
+    0.198,
+    0.0
+   ],
+   "radius": 2.086,
+   "embed": 0.329,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "beach",
+    "slope"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.397,
+    0.319,
+    0.225
+   ],
+   "dark": false,
+   "bytes": 381448,
+   "lod1Bytes": 51712,
+   "source": "dead_tree_trunk_02",
+   "notes": "4 m fallen trunk with a raised branch."
+  },
+  "dry_branches_medium_01_a": {
+   "tris": 1999,
+   "lod1": "dry_branches_medium_01_a_lod1",
+   "lod1Tris": 439,
+   "bbox": [
+    0.323,
+    0.34,
+    1.298
+   ],
+   "center": [
+    0.0,
+    0.171,
+    0.0
+   ],
+   "radius": 0.674,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "beach",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.307,
+    0.277,
+    0.246
+   ],
+   "dark": false,
+   "bytes": 88952,
+   "lod1Bytes": 24892,
+   "source": "dry_branches_medium_01",
+   "notes": "Dry branch ~1 m (firewood / driftwood)."
+  },
+  "dry_branches_medium_01_b": {
+   "tris": 2000,
+   "lod1": "dry_branches_medium_01_b_lod1",
+   "lod1Tris": 440,
+   "bbox": [
+    0.151,
+    0.142,
+    1.038
+   ],
+   "center": [
+    0.0,
+    0.071,
+    0.0
+   ],
+   "radius": 0.524,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "beach",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.307,
+    0.277,
+    0.246
+   ],
+   "dark": false,
+   "bytes": 89728,
+   "lod1Bytes": 24736,
+   "source": "dry_branches_medium_01",
+   "notes": "Dry branch ~1 m (firewood / driftwood)."
+  },
+  "dry_branches_medium_01_c": {
+   "tris": 2000,
+   "lod1": "dry_branches_medium_01_c_lod1",
+   "lod1Tris": 440,
+   "bbox": [
+    0.129,
+    0.142,
+    0.776
+   ],
+   "center": [
+    0.0,
+    0.072,
+    0.0
+   ],
+   "radius": 0.391,
+   "embed": 0.0,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "beach",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.307,
+    0.277,
+    0.246
+   ],
+   "dark": false,
+   "bytes": 88480,
+   "lod1Bytes": 24416,
+   "source": "dry_branches_medium_01",
+   "notes": "Dry branch ~1 m (firewood / driftwood)."
+  },
+  "fern_02_a": {
+   "tris": 784,
+   "lod1": "fern_02_a_lod1",
+   "lod1Tris": 172,
+   "bbox": [
+    0.552,
+    0.287,
+    0.613
+   ],
+   "center": [
+    0.0,
+    0.115,
+    0.0
+   ],
+   "radius": 0.369,
+   "embed": 0.029,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.287,
+    0.349,
+    0.129
+   ],
+   "dark": false,
+   "bytes": 74204,
+   "lod1Bytes": 15400,
+   "source": "fern_02",
+   "notes": "Fern, alpha-masked fronds.",
+   "alpha": true
+  },
+  "fern_02_b": {
+   "tris": 2384,
+   "lod1": "fern_02_b_lod1",
+   "lod1Tris": 523,
+   "bbox": [
+    0.99,
+    0.428,
+    0.894
+   ],
+   "center": [
+    0.0,
+    0.183,
+    0.0
+   ],
+   "radius": 0.656,
+   "embed": 0.031,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.289,
+    0.352,
+    0.132
+   ],
+   "dark": false,
+   "bytes": 134588,
+   "lod1Bytes": 29900,
+   "source": "fern_02",
+   "notes": "Fern, alpha-masked fronds.",
+   "alpha": true
+  },
+  "fern_02_c": {
+   "tris": 2248,
+   "lod1": "fern_02_c_lod1",
+   "lod1Tris": 493,
+   "bbox": [
+    0.874,
+    0.349,
+    0.765
+   ],
+   "center": [
+    0.0,
+    0.146,
+    0.0
+   ],
+   "radius": 0.509,
+   "embed": 0.029,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.289,
+    0.352,
+    0.132
+   ],
+   "dark": false,
+   "bytes": 130892,
+   "lod1Bytes": 28904,
+   "source": "fern_02",
+   "notes": "Fern, alpha-masked fronds.",
+   "alpha": true
+  },
+  "grass_medium_01_large_a": {
+   "tris": 2600,
+   "lod1": "grass_medium_01_large_a_lod1",
+   "lod1Tris": 572,
+   "bbox": [
+    0.318,
+    0.146,
+    0.327
+   ],
+   "center": [
+    0.0,
+    0.066,
+    0.0
+   ],
+   "radius": 0.183,
+   "embed": 0.007,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "slope",
+    "beach"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.274,
+    0.275,
+    0.139
+   ],
+   "dark": false,
+   "bytes": 207864,
+   "lod1Bytes": 49948,
+   "source": "grass_medium_01",
+   "notes": "Grass clump, alpha-masked.",
+   "alpha": true
+  },
+  "grass_medium_01_mid_a": {
+   "tris": 1500,
+   "lod1": "grass_medium_01_mid_a_lod1",
+   "lod1Tris": 330,
+   "bbox": [
+    0.216,
+    0.218,
+    0.221
+   ],
+   "center": [
+    0.0,
+    0.086,
+    0.0
+   ],
+   "radius": 0.17,
+   "embed": 0.023,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "slope",
+    "beach"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.288,
+    0.286,
+    0.153
+   ],
+   "dark": false,
+   "bytes": 188336,
+   "lod1Bytes": 39976,
+   "source": "grass_medium_01",
+   "notes": "Grass clump, alpha-masked.",
+   "alpha": true
+  },
+  "lifebuoy": {
+   "tris": 2999,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.783,
+    0.842,
+    0.155
+   ],
+   "center": [
+    0.0,
+    0.42,
+    0.0
+   ],
+   "radius": 0.437,
+   "embed": 0.001,
+   "category": "prop",
+   "biome": [
+    "shore",
+    "beach",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.588,
+    0.351,
+    0.342
+   ],
+   "dark": false,
+   "bytes": 186124,
+   "lod1Bytes": 0,
+   "source": "lifebuoy",
+   "notes": "Upright ring (rotate 90 deg about X to lay flat)."
+  },
+  "metal_jerrycan": {
+   "tris": 4000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.35,
+    0.455,
+    0.172
+   ],
+   "center": [
+    0.0,
+    0.228,
+    0.0
+   ],
+   "radius": 0.28,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.48,
+    0.216,
+    0.14
+   ],
+   "dark": false,
+   "bytes": 208928,
+   "lod1Bytes": 0,
+   "source": "metal_jerrycan",
+   "notes": "Red 20 L metal jerrycan."
+  },
+  "metal_jerrycan_green": {
+   "tris": 3999,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.36,
+    0.5,
+    0.171
+   ],
+   "center": [
+    0.0,
+    0.25,
+    0.0
+   ],
+   "radius": 0.286,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.197,
+    0.203,
+    0.176
+   ],
+   "dark": true,
+   "bytes": 214536,
+   "lod1Bytes": 0,
+   "source": "metal_jerrycan_green",
+   "notes": "Green 20 L metal jerrycan."
+  },
+  "metal_toolbox": {
+   "tris": 4500,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.4,
+    0.305,
+    0.27
+   ],
+   "center": [
+    0.0,
+    0.152,
+    0.0
+   ],
+   "radius": 0.28,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.429,
+    0.444,
+    0.39
+   ],
+   "dark": false,
+   "bytes": 273328,
+   "lod1Bytes": 0,
+   "source": "metal_toolbox",
+   "notes": "Green metal toolbox."
+  },
+  "modular_wooden_pier_section_01": {
+   "tris": 5000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    2.49,
+    4.264,
+    3.518
+   ],
+   "center": [
+    0.0,
+    1.567,
+    0.0
+   ],
+   "radius": 2.838,
+   "embed": 0.565,
+   "category": "prop",
+   "biome": [
+    "shore"
+   ],
+   "collider": "mesh",
+   "meanColor": [
+    0.315,
+    0.28,
+    0.23
+   ],
+   "dark": false,
+   "bytes": 407188,
+   "lod1Bytes": 0,
+   "source": "modular_wooden_pier",
+   "notes": "Pier module; deck top ~1 m above y=0 (y=0 = water/ground line, poles go below)."
+  },
+  "modular_wooden_pier_section_02": {
+   "tris": 4999,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    2.507,
+    3.838,
+    3.392
+   ],
+   "center": [
+    0.0,
+    0.981,
+    0.0
+   ],
+   "radius": 2.621,
+   "embed": 0.938,
+   "category": "prop",
+   "biome": [
+    "shore"
+   ],
+   "collider": "mesh",
+   "meanColor": [
+    0.315,
+    0.28,
+    0.23
+   ],
+   "dark": false,
+   "bytes": 358092,
+   "lod1Bytes": 0,
+   "source": "modular_wooden_pier",
+   "notes": "Pier module; deck top ~1 m above y=0 (y=0 = water/ground line, poles go below)."
+  },
+  "mountainside": {
+   "tris": 11999,
+   "lod1": "mountainside_lod1",
+   "lod1Tris": 2639,
+   "bbox": [
+    10.365,
+    10.514,
+    5.545
+   ],
+   "center": [
+    0.0,
+    5.065,
+    0.0
+   ],
+   "radius": 6.956,
+   "embed": 0.192,
+   "category": "cliff",
+   "biome": [
+    "cliff",
+    "gorge",
+    "slope"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.403,
+    0.343,
+    0.263
+   ],
+   "dark": false,
+   "bytes": 786308,
+   "lod1Bytes": 86696,
+   "source": "mountainside",
+   "notes": "10 m wide x 10 m tall dark layered rock wall: best match for the volcanic gorge / falls walls.",
+   "lod2": "mountainside_lod2",
+   "lod2Tris": 718,
+   "lod2Bytes": 29380
+  },
+  "namaqualand_boulder_02": {
+   "tris": 6000,
+   "lod1": "namaqualand_boulder_02_lod1",
+   "lod1Tris": 1319,
+   "bbox": [
+    2.533,
+    0.877,
+    1.234
+   ],
+   "center": [
+    0.0,
+    0.381,
+    0.0
+   ],
+   "radius": 1.363,
+   "embed": 0.058,
+   "category": "rock",
+   "biome": [
+    "slope",
+    "shore"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.406,
+    0.312,
+    0.224
+   ],
+   "dark": false,
+   "bytes": 437324,
+   "lod1Bytes": 57504,
+   "source": "namaqualand_boulder_02",
+   "notes": "2.5 m cluster of fused blocks (one mesh)."
+  },
+  "namaqualand_boulder_03": {
+   "tris": 6000,
+   "lod1": "namaqualand_boulder_03_lod1",
+   "lod1Tris": 1320,
+   "bbox": [
+    2.401,
+    1.476,
+    3.064
+   ],
+   "center": [
+    0.0,
+    0.722,
+    0.0
+   ],
+   "radius": 1.656,
+   "embed": 0.016,
+   "category": "rock",
+   "biome": [
+    "slope",
+    "shore",
+    "beach"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.429,
+    0.327,
+    0.22
+   ],
+   "dark": false,
+   "bytes": 334012,
+   "lod1Bytes": 40016,
+   "source": "namaqualand_boulder_03",
+   "notes": "3 m angular boulder, tan."
+  },
+  "namaqualand_boulder_04": {
+   "tris": 6000,
+   "lod1": "namaqualand_boulder_04_lod1",
+   "lod1Tris": 1320,
+   "bbox": [
+    2.52,
+    1.903,
+    2.495
+   ],
+   "center": [
+    0.0,
+    0.92,
+    0.0
+   ],
+   "radius": 1.725,
+   "embed": 0.032,
+   "category": "rock",
+   "biome": [
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.457,
+    0.337,
+    0.226
+   ],
+   "dark": false,
+   "bytes": 347924,
+   "lod1Bytes": 40328,
+   "source": "namaqualand_boulder_04",
+   "notes": "2.5 m rounded boulder with orange lichen."
+  },
+  "namaqualand_boulder_06": {
+   "tris": 3998,
+   "lod1": "namaqualand_boulder_06_lod1",
+   "lod1Tris": 878,
+   "bbox": [
+    0.674,
+    0.647,
+    1.212
+   ],
+   "center": [
+    0.0,
+    0.304,
+    0.0
+   ],
+   "radius": 0.637,
+   "embed": 0.019,
+   "category": "rock",
+   "biome": [
+    "slope",
+    "jungle",
+    "beach"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.46,
+    0.341,
+    0.23
+   ],
+   "dark": false,
+   "bytes": 214960,
+   "lod1Bytes": 33636,
+   "source": "namaqualand_boulder_06",
+   "notes": "1.2 m dark brown boulder."
+  },
+  "namaqualand_cliff_01": {
+   "tris": 8999,
+   "lod1": "namaqualand_cliff_01_lod1",
+   "lod1Tris": 1978,
+   "bbox": [
+    8.609,
+    4.963,
+    4.365
+   ],
+   "center": [
+    0.0,
+    2.063,
+    0.0
+   ],
+   "radius": 4.992,
+   "embed": 0.419,
+   "category": "cliff",
+   "biome": [
+    "cliff",
+    "slope",
+    "gorge"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.381,
+    0.328,
+    0.27
+   ],
+   "dark": false,
+   "bytes": 485516,
+   "lod1Bytes": 70740,
+   "source": "namaqualand_cliff_01",
+   "notes": "8 m stacked-boulder outcrop, ~5 m tall.",
+   "lod2": "namaqualand_cliff_01_lod2",
+   "lod2Tris": 538,
+   "lod2Bytes": 24948
+  },
+  "namaqualand_cliff_02": {
+   "tris": 12000,
+   "lod1": "namaqualand_cliff_02_lod1",
+   "lod1Tris": 2640,
+   "bbox": [
+    20.147,
+    7.188,
+    6.957
+   ],
+   "center": [
+    0.0,
+    3.432,
+    0.0
+   ],
+   "radius": 10.692,
+   "embed": 0.162,
+   "category": "cliff",
+   "biome": [
+    "cliff",
+    "slope",
+    "gorge"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.39,
+    0.328,
+    0.276
+   ],
+   "dark": false,
+   "bytes": 668364,
+   "lod1Bytes": 105196,
+   "source": "namaqualand_cliff_02",
+   "notes": "20 m blocky outcrop, ~7 m tall. Pinkish granite: tint darker for basalt.",
+   "lod2": "namaqualand_cliff_02_lod2",
+   "lod2Tris": 719,
+   "lod2Bytes": 38172
+  },
+  "namaqualand_rocks_01_c": {
+   "tris": 1500,
+   "lod1": "namaqualand_rocks_01_c_lod1",
+   "lod1Tris": 330,
+   "bbox": [
+    0.214,
+    0.084,
+    0.166
+   ],
+   "center": [
+    0.0,
+    0.043,
+    0.0
+   ],
+   "radius": 0.111,
+   "embed": 0.0,
+   "category": "rock",
+   "biome": [
+    "beach",
+    "slope",
+    "shore"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.631,
+    0.509,
+    0.416
+   ],
+   "dark": false,
+   "bytes": 73340,
+   "lod1Bytes": 19584,
+   "source": "namaqualand_rocks_01",
+   "notes": "0.2 m small stone."
+  },
+  "namaqualand_rocks_01_d": {
+   "tris": 1500,
+   "lod1": "namaqualand_rocks_01_d_lod1",
+   "lod1Tris": 330,
+   "bbox": [
+    0.198,
+    0.123,
+    0.156
+   ],
+   "center": [
+    0.0,
+    0.062,
+    0.0
+   ],
+   "radius": 0.12,
+   "embed": 0.0,
+   "category": "rock",
+   "biome": [
+    "beach",
+    "slope",
+    "shore"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.587,
+    0.478,
+    0.379
+   ],
+   "dark": false,
+   "bytes": 61484,
+   "lod1Bytes": 16760,
+   "source": "namaqualand_rocks_01",
+   "notes": "0.2 m small stone."
+  },
+  "nettle_plant_tall_a": {
+   "tris": 3000,
+   "lod1": "nettle_plant_tall_a_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    0.104,
+    0.217,
+    0.09
+   ],
+   "center": [
+    0.0,
+    0.104,
+    0.0
+   ],
+   "radius": 0.108,
+   "embed": 0.004,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.334,
+    0.342,
+    0.191
+   ],
+   "dark": false,
+   "bytes": 173192,
+   "lod1Bytes": 40304,
+   "source": "nettle_plant",
+   "notes": "Nettle, alpha-masked.",
+   "alpha": true
+  },
+  "ocean_buoy": {
+   "tris": 4499,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    1.068,
+    2.656,
+    0.954
+   ],
+   "center": [
+    0.0,
+    1.328,
+    0.0
+   ],
+   "radius": 1.353,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "shore"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.7,
+    0.331,
+    0.254
+   ],
+   "dark": false,
+   "bytes": 317060,
+   "lod1Bytes": 0,
+   "source": "ocean_buoy",
+   "notes": "Navigation buoy, emissive lamp. Waterline is ~0.8 m above the base."
+  },
+  "oil_tin": {
+   "tris": 2834,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.115,
+    0.205,
+    0.154
+   ],
+   "center": [
+    0.0,
+    0.103,
+    0.0
+   ],
+   "radius": 0.132,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.228,
+    0.214,
+    0.198
+   ],
+   "dark": false,
+   "bytes": 90824,
+   "lod1Bytes": 0,
+   "source": "oil_tin",
+   "notes": "Black oil tin."
+  },
+  "old_military_crate": {
+   "tris": 5000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.816,
+    0.301,
+    0.538
+   ],
+   "center": [
+    0.0,
+    0.15,
+    0.0
+   ],
+   "radius": 0.481,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.433,
+    0.374,
+    0.271
+   ],
+   "dark": false,
+   "bytes": 268180,
+   "lod1Bytes": 0,
+   "source": "old_military_crate",
+   "notes": "Green military crate (variant a of the source set)."
+  },
+  "old_tyre": {
+   "tris": 2880,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.6,
+    0.6,
+    0.165
+   ],
+   "center": [
+    0.0,
+    0.3,
+    0.0
+   ],
+   "radius": 0.301,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "beach",
+    "camp",
+    "shore"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.111,
+    0.099,
+    0.088
+   ],
+   "dark": true,
+   "bytes": 139184,
+   "lod1Bytes": 0,
+   "source": "old_tyre",
+   "notes": "Upright tyre; rotate to lay flat."
+  },
+  "pachira_aquatica_01_c": {
+   "tris": 5999,
+   "lod1": "pachira_aquatica_01_c_lod1",
+   "lod1Tris": 1319,
+   "bbox": [
+    0.975,
+    1.149,
+    0.924
+   ],
+   "center": [
+    0.0,
+    0.568,
+    0.0
+   ],
+   "radius": 0.647,
+   "embed": 0.006,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.29,
+    0.342,
+    0.131
+   ],
+   "dark": false,
+   "bytes": 285144,
+   "lod1Bytes": 72804,
+   "source": "pachira_aquatica_01",
+   "notes": "Young money tree (Pachira), 1-1.7 m; bark + leaf materials.",
+   "alpha": false
+  },
+  "pachira_aquatica_01_d": {
+   "tris": 6000,
+   "lod1": "pachira_aquatica_01_d_lod1",
+   "lod1Tris": 1320,
+   "bbox": [
+    1.055,
+    1.902,
+    0.998
+   ],
+   "center": [
+    0.0,
+    0.935,
+    0.0
+   ],
+   "radius": 0.961,
+   "embed": 0.016,
+   "category": "plant",
+   "biome": [
+    "jungle"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.286,
+    0.345,
+    0.125
+   ],
+   "dark": false,
+   "bytes": 306052,
+   "lod1Bytes": 78336,
+   "source": "pachira_aquatica_01",
+   "notes": "Young money tree (Pachira), 1-1.7 m; bark + leaf materials.",
+   "alpha": false
+  },
+  "periwinkle_plant_01": {
+   "tris": 3499,
+   "lod1": "periwinkle_plant_01_lod1",
+   "lod1Tris": 768,
+   "bbox": [
+    0.261,
+    0.397,
+    0.321
+   ],
+   "center": [
+    0.0,
+    0.199,
+    0.0
+   ],
+   "radius": 0.231,
+   "embed": 0.0,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "beach",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.492,
+    0.402,
+    0.219
+   ],
+   "dark": false,
+   "bytes": 176936,
+   "lod1Bytes": 47196,
+   "source": "periwinkle_plant",
+   "notes": "Madagascar periwinkle with pink flowers (pantropical), alpha-masked.",
+   "alpha": true
+  },
+  "pipe_wrench": {
+   "tris": 1999,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.084,
+    0.405,
+    0.035
+   ],
+   "center": [
+    0.0,
+    0.202,
+    0.0
+   ],
+   "radius": 0.203,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.305,
+    0.209,
+    0.181
+   ],
+   "dark": false,
+   "bytes": 120048,
+   "lod1Bytes": 0,
+   "source": "pipe_wrench",
+   "notes": "Pipe wrench (standing on its end)."
+  },
+  "plastic_jerrycan": {
+   "tris": 3499,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.268,
+    0.318,
+    0.341
+   ],
+   "center": [
+    0.0,
+    0.159,
+    0.0
+   ],
+   "radius": 0.223,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp",
+    "beach"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.431,
+    0.251,
+    0.207
+   ],
+   "dark": false,
+   "bytes": 173016,
+   "lod1Bytes": 0,
+   "source": "plastic_jerrycan",
+   "notes": "Red plastic fuel can."
+  },
+  "portable_generator": {
+   "tris": 6000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.817,
+    0.577,
+    0.566
+   ],
+   "center": [
+    0.0,
+    0.288,
+    0.0
+   ],
+   "radius": 0.54,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.333,
+    0.294,
+    0.22
+   ],
+   "dark": false,
+   "bytes": 474380,
+   "lod1Bytes": 0,
+   "source": "portable_generator",
+   "notes": "Yellow portable generator (glass gauge = BLEND)."
+  },
+  "propane_tank": {
+   "tris": 4000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.337,
+    0.554,
+    0.337
+   ],
+   "center": [
+    0.0,
+    0.277,
+    0.0
+   ],
+   "radius": 0.317,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.505,
+    0.249,
+    0.243
+   ],
+   "dark": false,
+   "bytes": 195196,
+   "lod1Bytes": 0,
+   "source": "propane_tank",
+   "notes": "Red propane bottle."
+  },
+  "rock_07": {
+   "tris": 2500,
+   "lod1": "rock_07_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    0.168,
+    0.144,
+    0.32
+   ],
+   "center": [
+    0.0,
+    0.072,
+    0.0
+   ],
+   "radius": 0.174,
+   "embed": 0.0,
+   "category": "rock",
+   "biome": [
+    "beach",
+    "shore",
+    "slope"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.453,
+    0.361,
+    0.275
+   ],
+   "dark": false,
+   "bytes": 124660,
+   "lod1Bytes": 23156,
+   "source": "rock_07",
+   "notes": "0.3 m dark rust-brown rock; reads as dark basalt."
+  },
+  "rock_09": {
+   "tris": 1500,
+   "lod1": "rock_09_lod1",
+   "lod1Tris": 330,
+   "bbox": [
+    0.074,
+    0.033,
+    0.145
+   ],
+   "center": [
+    0.0,
+    0.016,
+    0.0
+   ],
+   "radius": 0.076,
+   "embed": 0.0,
+   "category": "rock",
+   "biome": [
+    "beach",
+    "shore",
+    "slope"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.312,
+    0.24,
+    0.163
+   ],
+   "dark": false,
+   "bytes": 59512,
+   "lod1Bytes": 17248,
+   "source": "rock_09",
+   "notes": "0.14 m dark pebble."
+  },
+  "rock_face_01": {
+   "tris": 7999,
+   "lod1": "rock_face_01_lod1",
+   "lod1Tris": 1758,
+   "bbox": [
+    4.919,
+    3.565,
+    3.782
+   ],
+   "center": [
+    0.0,
+    1.747,
+    0.0
+   ],
+   "radius": 3.303,
+   "embed": 0.036,
+   "category": "cliff",
+   "biome": [
+    "cliff",
+    "slope",
+    "gorge"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.423,
+    0.369,
+    0.282
+   ],
+   "dark": false,
+   "bytes": 549864,
+   "lod1Bytes": 59108,
+   "source": "rock_face_01",
+   "notes": "5 m layered rock face with moss, ~3.5 m tall.",
+   "lod2": "rock_face_01_lod2",
+   "lod2Tris": 479,
+   "lod2Bytes": 19756
+  },
+  "rock_face_02": {
+   "tris": 7000,
+   "lod1": "rock_face_02_lod1",
+   "lod1Tris": 1540,
+   "bbox": [
+    2.886,
+    2.475,
+    1.965
+   ],
+   "center": [
+    0.0,
+    1.097,
+    0.0
+   ],
+   "radius": 2.021,
+   "embed": 0.141,
+   "category": "cliff",
+   "biome": [
+    "cliff",
+    "slope",
+    "gorge"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.46,
+    0.399,
+    0.267
+   ],
+   "dark": false,
+   "bytes": 577064,
+   "lod1Bytes": 58444,
+   "source": "rock_face_02",
+   "notes": "2.7 m mossy rock face / ledge, ~2.5 m tall.",
+   "lod2": "rock_face_02_lod2",
+   "lod2Tris": 419,
+   "lod2Bytes": 20772
+  },
+  "rock_moss_set_01_a": {
+   "tris": 3000,
+   "lod1": "rock_moss_set_01_a_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    2.235,
+    1.468,
+    3.362
+   ],
+   "center": [
+    0.0,
+    0.081,
+    0.0
+   ],
+   "radius": 1.97,
+   "embed": 0.653,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.38,
+    0.297,
+    0.184
+   ],
+   "dark": false,
+   "bytes": 110452,
+   "lod1Bytes": 24244,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_01_b": {
+   "tris": 3000,
+   "lod1": "rock_moss_set_01_b_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    2.654,
+    1.262,
+    3.265
+   ],
+   "center": [
+    0.0,
+    0.164,
+    0.0
+   ],
+   "radius": 1.993,
+   "embed": 0.467,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.344,
+    0.278,
+    0.185
+   ],
+   "dark": false,
+   "bytes": 113788,
+   "lod1Bytes": 26720,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_01_c": {
+   "tris": 3000,
+   "lod1": "rock_moss_set_01_c_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    2.107,
+    1.099,
+    2.074
+   ],
+   "center": [
+    0.0,
+    0.138,
+    0.0
+   ],
+   "radius": 1.448,
+   "embed": 0.411,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.317,
+    0.259,
+    0.184
+   ],
+   "dark": false,
+   "bytes": 112716,
+   "lod1Bytes": 23360,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_01_d": {
+   "tris": 2999,
+   "lod1": "rock_moss_set_01_d_lod1",
+   "lod1Tris": 659,
+   "bbox": [
+    2.127,
+    1.77,
+    1.966
+   ],
+   "center": [
+    0.0,
+    0.223,
+    0.0
+   ],
+   "radius": 1.472,
+   "embed": 0.662,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.374,
+    0.3,
+    0.187
+   ],
+   "dark": false,
+   "bytes": 107692,
+   "lod1Bytes": 23032,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_01_e": {
+   "tris": 3000,
+   "lod1": "rock_moss_set_01_e_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    1.818,
+    1.208,
+    3.002
+   ],
+   "center": [
+    0.0,
+    0.604,
+    0.0
+   ],
+   "radius": 1.539,
+   "embed": 0.0,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.383,
+    0.31,
+    0.203
+   ],
+   "dark": false,
+   "bytes": 107448,
+   "lod1Bytes": 20992,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_01_f": {
+   "tris": 3000,
+   "lod1": "rock_moss_set_01_f_lod1",
+   "lod1Tris": 660,
+   "bbox": [
+    2.127,
+    1.255,
+    2.756
+   ],
+   "center": [
+    0.0,
+    0.104,
+    0.0
+   ],
+   "radius": 1.503,
+   "embed": 0.523,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.402,
+    0.326,
+    0.208
+   ],
+   "dark": false,
+   "bytes": 107064,
+   "lod1Bytes": 22420,
+   "source": "rock_moss_set_01",
+   "notes": "Mossy grey rock (from rock_moss_set_01)."
+  },
+  "rock_moss_set_02_a": {
+   "tris": 2498,
+   "lod1": "rock_moss_set_02_a_lod1",
+   "lod1Tris": 548,
+   "bbox": [
+    1.692,
+    0.743,
+    1.215
+   ],
+   "center": [
+    0.0,
+    0.279,
+    0.0
+   ],
+   "radius": 0.962,
+   "embed": 0.092,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.399,
+    0.368,
+    0.278
+   ],
+   "dark": false,
+   "bytes": 89288,
+   "lod1Bytes": 19656,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_b": {
+   "tris": 2500,
+   "lod1": "rock_moss_set_02_b_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    1.204,
+    0.526,
+    0.984
+   ],
+   "center": [
+    0.0,
+    0.252,
+    0.0
+   ],
+   "radius": 0.755,
+   "embed": 0.011,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.354,
+    0.331,
+    0.271
+   ],
+   "dark": false,
+   "bytes": 109200,
+   "lod1Bytes": 19904,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_c": {
+   "tris": 2500,
+   "lod1": "rock_moss_set_02_c_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    1.626,
+    0.609,
+    1.015
+   ],
+   "center": [
+    0.0,
+    0.267,
+    0.0
+   ],
+   "radius": 0.916,
+   "embed": 0.037,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.388,
+    0.363,
+    0.287
+   ],
+   "dark": false,
+   "bytes": 100400,
+   "lod1Bytes": 19204,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_d": {
+   "tris": 2500,
+   "lod1": "rock_moss_set_02_d_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    2.201,
+    0.767,
+    1.554
+   ],
+   "center": [
+    0.0,
+    0.357,
+    0.0
+   ],
+   "radius": 1.118,
+   "embed": 0.026,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.375,
+    0.356,
+    0.297
+   ],
+   "dark": false,
+   "bytes": 96956,
+   "lod1Bytes": 19028,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_e": {
+   "tris": 2500,
+   "lod1": "rock_moss_set_02_e_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    1.955,
+    1.304,
+    1.527
+   ],
+   "center": [
+    0.0,
+    0.395,
+    0.0
+   ],
+   "radius": 1.12,
+   "embed": 0.257,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.329,
+    0.306,
+    0.243
+   ],
+   "dark": false,
+   "bytes": 99300,
+   "lod1Bytes": 20228,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_f": {
+   "tris": 2499,
+   "lod1": "rock_moss_set_02_f_lod1",
+   "lod1Tris": 549,
+   "bbox": [
+    1.576,
+    0.734,
+    1.444
+   ],
+   "center": [
+    0.0,
+    0.338,
+    0.0
+   ],
+   "radius": 0.939,
+   "embed": 0.029,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.322,
+    0.298,
+    0.221
+   ],
+   "dark": false,
+   "bytes": 109900,
+   "lod1Bytes": 21900,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "rock_moss_set_02_g": {
+   "tris": 2500,
+   "lod1": "rock_moss_set_02_g_lod1",
+   "lod1Tris": 550,
+   "bbox": [
+    2.088,
+    1.252,
+    1.142
+   ],
+   "center": [
+    0.0,
+    0.316,
+    0.0
+   ],
+   "radius": 1.169,
+   "embed": 0.309,
+   "category": "rock",
+   "biome": [
+    "jungle",
+    "slope",
+    "shore"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.322,
+    0.299,
+    0.223
+   ],
+   "dark": false,
+   "bytes": 98152,
+   "lod1Bytes": 19628,
+   "source": "rock_moss_set_02",
+   "notes": "Lightly mossy grey rock (from rock_moss_set_02)."
+  },
+  "root_cluster_01": {
+   "tris": 6999,
+   "lod1": "root_cluster_01_lod1",
+   "lod1Tris": 1538,
+   "bbox": [
+    4.123,
+    1.508,
+    2.685
+   ],
+   "center": [
+    0.0,
+    0.71,
+    0.0
+   ],
+   "radius": 2.207,
+   "embed": 0.044,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.391,
+    0.275,
+    0.192
+   ],
+   "dark": false,
+   "bytes": 374992,
+   "lod1Bytes": 59100,
+   "source": "root_cluster_01",
+   "notes": "4 m exposed root mound on soil."
+  },
+  "rusted_spade_01": {
+   "tris": 2000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.168,
+    1.101,
+    0.046
+   ],
+   "center": [
+    0.0,
+    0.55,
+    0.0
+   ],
+   "radius": 0.554,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.385,
+    0.329,
+    0.276
+   ],
+   "dark": false,
+   "bytes": 79480,
+   "lod1Bytes": 0,
+   "source": "rusted_spade_01",
+   "notes": "Spade, lying flat would need a 90 deg X rotation."
+  },
+  "shrub_01_a": {
+   "tris": 3500,
+   "lod1": "shrub_01_a_lod1",
+   "lod1Tris": 770,
+   "bbox": [
+    0.233,
+    0.396,
+    0.202
+   ],
+   "center": [
+    0.0,
+    0.19,
+    0.0
+   ],
+   "radius": 0.213,
+   "embed": 0.008,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.475,
+    0.47,
+    0.245
+   ],
+   "dark": false,
+   "bytes": 230332,
+   "lod1Bytes": 44948,
+   "source": "shrub_01",
+   "notes": "Leafy herb ~0.4 m (opaque double-sided leaves).",
+   "alpha": false
+  },
+  "shrub_02_a": {
+   "tris": 4000,
+   "lod1": "shrub_02_a_lod1",
+   "lod1Tris": 880,
+   "bbox": [
+    1.312,
+    1.689,
+    1.641
+   ],
+   "center": [
+    0.0,
+    0.833,
+    0.0
+   ],
+   "radius": 0.995,
+   "embed": 0.011,
+   "category": "plant",
+   "biome": [
+    "slope",
+    "jungle",
+    "shore"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.354,
+    0.314,
+    0.224
+   ],
+   "dark": false,
+   "bytes": 170964,
+   "lod1Bytes": 46008,
+   "source": "shrub_02",
+   "notes": "Sparse twiggy shrub 1.3-2.3 m (opaque double-sided leaves).",
+   "alpha": false
+  },
+  "shrub_02_c": {
+   "tris": 4000,
+   "lod1": "shrub_02_c_lod1",
+   "lod1Tris": 880,
+   "bbox": [
+    1.767,
+    1.315,
+    2.285
+   ],
+   "center": [
+    0.0,
+    0.635,
+    0.0
+   ],
+   "radius": 1.326,
+   "embed": 0.022,
+   "category": "plant",
+   "biome": [
+    "slope",
+    "jungle",
+    "shore"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.354,
+    0.314,
+    0.224
+   ],
+   "dark": false,
+   "bytes": 179444,
+   "lod1Bytes": 48364,
+   "source": "shrub_02",
+   "notes": "Sparse twiggy shrub 1.3-2.3 m (opaque double-sided leaves).",
+   "alpha": false
+  },
+  "shrub_03_a": {
+   "tris": 2000,
+   "lod1": "shrub_03_a_lod1",
+   "lod1Tris": 440,
+   "bbox": [
+    0.201,
+    0.403,
+    0.151
+   ],
+   "center": [
+    0.0,
+    0.2,
+    0.0
+   ],
+   "radius": 0.203,
+   "embed": 0.002,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.492,
+    0.472,
+    0.21
+   ],
+   "dark": false,
+   "bytes": 122036,
+   "lod1Bytes": 31128,
+   "source": "shrub_03",
+   "notes": "Small leafy plant ~0.4 m, alpha-masked.",
+   "alpha": true
+  },
+  "shrub_04_a": {
+   "tris": 2499,
+   "lod1": "shrub_04_a_lod1",
+   "lod1Tris": 634,
+   "bbox": [
+    0.29,
+    0.219,
+    0.146
+   ],
+   "center": [
+    0.0,
+    0.104,
+    0.0
+   ],
+   "radius": 0.158,
+   "embed": 0.005,
+   "category": "plant",
+   "biome": [
+    "slope",
+    "beach"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.438,
+    0.41,
+    0.288
+   ],
+   "dark": false,
+   "bytes": 153760,
+   "lod1Bytes": 29380,
+   "source": "shrub_04",
+   "notes": "Pair of small twiggy plants ~0.2 m, alpha-masked.",
+   "alpha": true
+  },
+  "stone_fire_pit": {
+   "tris": 3887,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    1.448,
+    0.388,
+    1.433
+   ],
+   "center": [
+    0.0,
+    0.194,
+    0.0
+   ],
+   "radius": 0.736,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.378,
+    0.352,
+    0.319
+   ],
+   "dark": false,
+   "bytes": 187188,
+   "lod1Bytes": 0,
+   "source": "stone_fire_pit",
+   "notes": "1.45 m ring of stones; stones embedded ~0.2 m below y=0."
+  },
+  "trashbag": {
+   "tris": 4482,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.528,
+    0.575,
+    0.463
+   ],
+   "center": [
+    0.0,
+    0.287,
+    0.0
+   ],
+   "radius": 0.38,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp",
+    "beach"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.045,
+    0.043,
+    0.042
+   ],
+   "dark": true,
+   "bytes": 165488,
+   "lod1Bytes": 0,
+   "source": "trashbag",
+   "notes": "Black trash bag."
+  },
+  "tree_stump_01": {
+   "tris": 4999,
+   "lod1": "tree_stump_01_lod1",
+   "lod1Tris": 1099,
+   "bbox": [
+    1.424,
+    0.572,
+    1.591
+   ],
+   "center": [
+    0.0,
+    0.094,
+    0.0
+   ],
+   "radius": 0.956,
+   "embed": 0.193,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.369,
+    0.308,
+    0.218
+   ],
+   "dark": false,
+   "bytes": 288452,
+   "lod1Bytes": 48276,
+   "source": "tree_stump_01",
+   "notes": "1.5 m wide mossy stump with roots; roots embedded below y=0."
+  },
+  "tree_stump_02": {
+   "tris": 5000,
+   "lod1": "tree_stump_02_lod1",
+   "lod1Tris": 1099,
+   "bbox": [
+    1.522,
+    0.522,
+    1.392
+   ],
+   "center": [
+    0.0,
+    0.028,
+    0.0
+   ],
+   "radius": 0.847,
+   "embed": 0.233,
+   "category": "deadwood",
+   "biome": [
+    "jungle",
+    "slope"
+   ],
+   "collider": "sphere",
+   "meanColor": [
+    0.375,
+    0.308,
+    0.222
+   ],
+   "dark": false,
+   "bytes": 273136,
+   "lod1Bytes": 44220,
+   "source": "tree_stump_02",
+   "notes": "1.5 m wide stump with root flare; embedded below y=0."
+  },
+  "weed_plant_02_a": {
+   "tris": 1999,
+   "lod1": "weed_plant_02_a_lod1",
+   "lod1Tris": 439,
+   "bbox": [
+    0.219,
+    0.072,
+    0.291
+   ],
+   "center": [
+    0.0,
+    0.028,
+    0.0
+   ],
+   "radius": 0.171,
+   "embed": 0.009,
+   "category": "plant",
+   "biome": [
+    "jungle",
+    "slope",
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.289,
+    0.31,
+    0.132
+   ],
+   "dark": false,
+   "bytes": 124596,
+   "lod1Bytes": 26856,
+   "source": "weed_plant_02",
+   "notes": "Low broadleaf weed, alpha-masked.",
+   "alpha": true
+  },
+  "wooden_bucket_01": {
+   "tris": 2999,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.367,
+    0.55,
+    0.342
+   ],
+   "center": [
+    0.0,
+    0.275,
+    0.0
+   ],
+   "radius": 0.314,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "none",
+   "meanColor": [
+    0.374,
+    0.249,
+    0.159
+   ],
+   "dark": false,
+   "bytes": 194448,
+   "lod1Bytes": 0,
+   "source": "wooden_bucket_01",
+   "notes": "Wooden bucket with rope handle."
+  },
+  "wooden_crate_01": {
+   "tris": 4000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.824,
+    0.35,
+    0.409
+   ],
+   "center": [
+    0.0,
+    0.175,
+    0.0
+   ],
+   "radius": 0.437,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.44,
+    0.285,
+    0.173
+   ],
+   "dark": false,
+   "bytes": 203856,
+   "lod1Bytes": 0,
+   "source": "wooden_crate_01",
+   "notes": "Wooden chest with lid and rope handles."
+  },
+  "wooden_crate_02": {
+   "tris": 4000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    0.529,
+    0.464,
+    1.166
+   ],
+   "center": [
+    0.0,
+    0.232,
+    0.0
+   ],
+   "radius": 0.614,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.399,
+    0.265,
+    0.166
+   ],
+   "dark": false,
+   "bytes": 205724,
+   "lod1Bytes": 0,
+   "source": "wooden_crate_02",
+   "notes": "Long wooden crate with lid."
+  },
+  "wooden_military_crate": {
+   "tris": 5000,
+   "lod1": null,
+   "lod1Tris": null,
+   "bbox": [
+    1.242,
+    0.465,
+    0.52
+   ],
+   "center": [
+    0.0,
+    0.232,
+    0.0
+   ],
+   "radius": 0.677,
+   "embed": 0.0,
+   "category": "prop",
+   "biome": [
+    "camp"
+   ],
+   "collider": "box",
+   "meanColor": [
+    0.291,
+    0.168,
+    0.088
+   ],
+   "dark": true,
+   "bytes": 281432,
+   "lod1Bytes": 0,
+   "source": "wooden_military_crate",
+   "notes": "Long military ammo crate."
+  }
+ }
+}

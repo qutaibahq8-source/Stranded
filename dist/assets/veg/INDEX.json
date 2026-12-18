@@ -1,0 +1,373 @@
+{
+ "assets": {
+  "alocasia": {
+   "file": "alocasia.glb",
+   "tris": 700,
+   "bytes": 24380,
+   "lod1": {
+    "file": "alocasia_lod1.glb",
+    "tris": 40,
+    "bytes": 3888
+   },
+   "height": 1.4,
+   "canopyRadius": 1.5,
+   "trunkRadius": 0.0,
+   "impostor": null,
+   "wind": "plant"
+  },
+  "banana_a": {
+   "file": "banana_a.glb",
+   "tris": 836,
+   "bytes": 28576,
+   "lod1": {
+    "file": "banana_a_lod1.glb",
+    "tris": 232,
+    "bytes": 10668
+   },
+   "height": 3.69,
+   "canopyRadius": 2.38,
+   "trunkRadius": 0.13,
+   "impostor": null,
+   "wind": "banana"
+  },
+  "banana_b": {
+   "file": "banana_b.glb",
+   "tris": 758,
+   "bytes": 25952,
+   "lod1": {
+    "file": "banana_b_lod1.glb",
+    "tris": 154,
+    "bytes": 8040
+   },
+   "height": 3.14,
+   "canopyRadius": 1.83,
+   "trunkRadius": 0.13,
+   "impostor": null,
+   "wind": "banana"
+  },
+  "coconut": {
+   "file": "coconut.glb",
+   "tris": 240,
+   "bytes": 8340,
+   "lod1": null,
+   "impostor": null,
+   "height": 0.26,
+   "canopyRadius": 0.15,
+   "trunkRadius": 0,
+   "wind": null,
+   "notes": "Pickup. Pivot at the bottom of the nut."
+  },
+  "fern": {
+   "file": "fern.glb",
+   "tris": 384,
+   "bytes": 16428,
+   "lod1": {
+    "file": "fern_lod1.glb",
+    "tris": 108,
+    "bytes": 6564
+   },
+   "height": 0.86,
+   "canopyRadius": 1.1,
+   "trunkRadius": 0.0,
+   "impostor": null,
+   "wind": "plant"
+  },
+  "grass_clump": {
+   "file": "grass_clump.glb",
+   "tris": 32,
+   "bytes": 3464,
+   "lod1": null,
+   "impostor": null,
+   "height": 0.8,
+   "canopyRadius": 0.5,
+   "trunkRadius": 0,
+   "wind": "grass",
+   "notes": "4 crossed bowed cards (one per grass_atlas cell). Instance heavily with random yaw, scale 0.6-1.3, y-scale 0.7-1.3. Normals point mostly up for soft lighting."
+  },
+  "groundcover_clump": {
+   "file": "groundcover_clump.glb",
+   "tris": 16,
+   "bytes": 2968,
+   "lod1": null,
+   "impostor": null,
+   "height": 0.5,
+   "canopyRadius": 0.35,
+   "trunkRadius": 0,
+   "wind": "grass",
+   "notes": "Low weeds / fern sprigs, 4 tilted cards."
+  },
+  "palm_beach_lean": {
+   "file": "palm_beach_lean.glb",
+   "tris": 8938,
+   "bytes": 269364,
+   "lod1": {
+    "file": "palm_beach_lean_lod1.glb",
+    "tris": 820,
+    "bytes": 34528
+   },
+   "height": 13.71,
+   "bounds": {
+    "min": [
+     -4.62,
+     -0.4,
+     -0.78
+    ],
+    "max": [
+     4.81,
+     13.71,
+     11.28
+    ]
+   },
+   "canopyRadius": 5.27,
+   "canopyCenter": [
+    -0.17,
+    6.58
+   ],
+   "trunkRadius": 0.181,
+   "trunkTop": [
+    -0.26,
+    9.83,
+    6.58
+   ],
+   "nodes": [
+    "trunk",
+    "crown",
+    "coconuts"
+   ],
+   "wind": "palm",
+   "impostor": {
+    "atlas": "palm_impostors.png",
+    "normal": "palm_impostors_n.jpg",
+    "json": "palm_impostors.json",
+    "row": 2,
+    "views": 8,
+    "size": 23.04,
+    "centerY": 6.651
+   }
+  },
+  "palm_frond_dry": {
+   "file": "palm_frond_dry.glb",
+   "tris": 162,
+   "bytes": 6944,
+   "lod1": null,
+   "impostor": null,
+   "height": 0.5,
+   "canopyRadius": 2.4,
+   "trunkRadius": 0,
+   "wind": null,
+   "notes": "Fallen dry frond lying on the ground, petiole at -Z, tip toward +Z. Pickup."
+  },
+  "palm_medium": {
+   "file": "palm_medium.glb",
+   "tris": 10194,
+   "bytes": 306568,
+   "lod1": {
+    "file": "palm_medium_lod1.glb",
+    "tris": 1000,
+    "bytes": 41012
+   },
+   "height": 11.45,
+   "bounds": {
+    "min": [
+     -4.21,
+     -0.36,
+     -5.69
+    ],
+    "max": [
+     5.08,
+     11.45,
+     4.54
+    ]
+   },
+   "canopyRadius": 5.27,
+   "canopyCenter": [
+    0.61,
+    -0.48
+   ],
+   "trunkRadius": 0.194,
+   "trunkTop": [
+    0.6,
+    7.56,
+    -0.49
+   ],
+   "nodes": [
+    "trunk",
+    "crown",
+    "coconuts"
+   ],
+   "wind": "palm",
+   "impostor": {
+    "atlas": "palm_impostors.png",
+    "normal": "palm_impostors_n.jpg",
+    "json": "palm_impostors.json",
+    "row": 1,
+    "views": 8,
+    "size": 12.045,
+    "centerY": 5.548
+   }
+  },
+  "palm_tall": {
+   "file": "palm_tall.glb",
+   "tris": 10118,
+   "bytes": 304416,
+   "lod1": {
+    "file": "palm_tall_lod1.glb",
+    "tris": 950,
+    "bytes": 39412
+   },
+   "height": 17.94,
+   "bounds": {
+    "min": [
+     -4.4,
+     -0.37,
+     -3.43
+    ],
+    "max": [
+     6.07,
+     17.94,
+     6.79
+    ]
+   },
+   "canopyRadius": 5.61,
+   "canopyCenter": [
+    1.02,
+    1.69
+   ],
+   "trunkRadius": 0.187,
+   "trunkTop": [
+    1.1,
+    13.45,
+    1.67
+   ],
+   "nodes": [
+    "trunk",
+    "crown",
+    "coconuts"
+   ],
+   "wind": "palm",
+   "impostor": {
+    "atlas": "palm_impostors.png",
+    "normal": "palm_impostors_n.jpg",
+    "json": "palm_impostors.json",
+    "row": 0,
+    "views": 8,
+    "size": 18.668,
+    "centerY": 8.785
+   }
+  },
+  "palm_young": {
+   "file": "palm_young.glb",
+   "tris": 3362,
+   "bytes": 103260,
+   "lod1": {
+    "file": "palm_young_lod1.glb",
+    "tris": 350,
+    "bytes": 16256
+   },
+   "height": 2.82,
+   "bounds": {
+    "min": [
+     -2.34,
+     -0.86,
+     -2.62
+    ],
+    "max": [
+     2.43,
+     2.82,
+     2.58
+    ]
+   },
+   "canopyRadius": 2.68,
+   "canopyCenter": [
+    -0.08,
+    0.06
+   ],
+   "trunkRadius": 0.15,
+   "trunkTop": [
+    0,
+    0.5,
+    0
+   ],
+   "nodes": [
+    "crown",
+    "coconuts"
+   ],
+   "wind": "palm"
+  },
+  "tree_tropical_a": {
+   "file": "tree_tropical_a.glb",
+   "tris": 5512,
+   "bytes": 219324,
+   "lod1": {
+    "file": "tree_tropical_a_lod1.glb",
+    "tris": 876,
+    "bytes": 46404
+   },
+   "height": 11.86,
+   "canopyRadius": 8.19,
+   "canopyCenter": [
+    -0.06,
+    -0.01
+   ],
+   "trunkRadius": 0.5,
+   "nodes": [
+    "trunk",
+    "canopy"
+   ],
+   "wind": "tree",
+   "impostor": {
+    "atlas": "tree_impostors.png",
+    "normal": "tree_impostors_n.jpg",
+    "json": "tree_impostors.json",
+    "row": 0,
+    "views": 8,
+    "size": 16.722,
+    "centerY": 5.712
+   }
+  },
+  "tree_tropical_b": {
+   "file": "tree_tropical_b.glb",
+   "tris": 6388,
+   "bytes": 242040,
+   "lod1": {
+    "file": "tree_tropical_b_lod1.glb",
+    "tris": 878,
+    "bytes": 45376
+   },
+   "height": 11.76,
+   "canopyRadius": 9.77,
+   "canopyCenter": [
+    -0.12,
+    1.43
+   ],
+   "trunkRadius": 0.7,
+   "nodes": [
+    "trunk",
+    "canopy"
+   ],
+   "wind": "tree",
+   "impostor": {
+    "atlas": "tree_impostors.png",
+    "normal": "tree_impostors_n.jpg",
+    "json": "tree_impostors.json",
+    "row": 1,
+    "views": 8,
+    "size": 20.978,
+    "centerY": 5.529
+   }
+  }
+ },
+ "version": 2,
+ "units": "metres, +Y up, glTF; asset origin = ground contact (trunk base). palm_beach_lean leans toward +Z.",
+ "wind": {
+  "channel": "COLOR_0 (normalized UNSIGNED_BYTE VEC4) - NOT a tint; materials must use vertexColors=false",
+  "R": "sway weight: 0 at base/trunk foot -> 1 at frond/branch/leaf tips",
+  "G": "flutter weight (leaflet / leaf-edge flutter along the normal)",
+  "B": "per-frond / per-branch phase 0..1",
+  "A": "canopy occlusion (1 exposed .. ~0.3 deep inside a tree crown), multiplies albedo",
+  "shader": "web/js/world/vegmaterial.js: patchVegMaterial(mat, {kind}), vegDepthMaterial(mat), vegUniforms {uTime,uWind,uWindDir}; kinds: palm, tree, banana, plant, grass, rigid"
+ },
+ "materials": "metallicRoughness; foliage alphaMode MASK cutoff 0.5, doubleSided, extras.foliage=true; textures are external files shared between GLBs (call dedupeTextures after loading)",
+ "lod": "<name>_lod1.glb per palm/tree/understory asset; palms & trees also have 8-view impostors (palm_impostors.*, tree_impostors.*, see vegimpostor.js)",
+ "integration": "web/js/world/vegetation.js: mkVeg(kind, names) bakes veg/<n> + veg/<n>_lod1 via bakeAssetParts; palm=[palm_tall,palm_medium,palm_beach_lean] scale 0.82-1.1, beach_lean rotY=atan2(x,z) (faces the sea, h<6); tree=[tree_tropical_a,_b] 0.8-1.2; bush=[banana_a,banana_b,alocasia,palm_young]; fern=[fern]; grass=instanced grass_clump/groundcover_clump cards (buildCardGrass). Per frame: vegUniforms.uTime.value=time, uWind.value=wind (0..2.5), optional uWindDir (Vector2)."
+}

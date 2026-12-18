@@ -1,0 +1,37 @@
+{
+ "frames": 8,
+ "frame": 256,
+ "atlas": [
+  2048,
+  768
+ ],
+ "items": {
+  "palm_tall": {
+   "row": 0,
+   "size": 18.668,
+   "centerY": 8.785,
+   "minY": -0.366,
+   "maxY": 17.937,
+   "radius": 7.479
+  },
+  "palm_medium": {
+   "row": 1,
+   "size": 12.045,
+   "centerY": 5.548,
+   "minY": -0.356,
+   "maxY": 11.453,
+   "radius": 5.804
+  },
+  "palm_beach_lean": {
+   "row": 2,
+   "size": 23.04,
+   "centerY": 6.651,
+   "minY": -0.403,
+   "maxY": 13.705,
+   "radius": 11.294
+  }
+ },
+ "albedo": "palm_impostors.png",
+ "normal": "palm_impostors_n.jpg",
+ "doc": "Impostor atlas: one row per item, one column per view; view k was rendered by an orthographic camera at object-space direction (sin(k*2pi/N), 0, cos(k*2pi/N)) looking at the Y axis. Frame k for a viewer at world angle a = atan2(dx, dz) (object->camera) of an instance with yaw psi is round((a - psi) / (2pi/N)) mod N. Each frame is a square of `size` metres centred at height `centerY` above the asset origin (billboard: cylindrical, rotate about Y to face the camera; image right = camera right). Albedo is unlit sRGB with alpha cut-out (alphaTest 0.5) and canopy occlusion baked in; the normal atlas is in frame space (x right, y up, z toward the viewer) = tangent space of the billboard quad, so it works as a regular normalMap. See web/js/world/vegimpostor.js."
+}
