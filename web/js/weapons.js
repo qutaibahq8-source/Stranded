@@ -1,9 +1,10 @@
 // First-person viewmodels and everything the player does with the held item.
 import * as THREE from 'three';
 import { ITEMS } from './data.js';
-import { cloneAsset } from './assets.js';
+import { cloneAsset, hasAsset } from './assets.js';
+import { FPArms, makeWeapon } from './characters.js';
 import { heightAt, waterLevelAt } from './world/heightfield.js';
-import { damp, clamp } from './util/noise.js';
+import { damp, clamp, smoothstep } from './util/noise.js';
 
 const STATS = {
   fists:   { melee: true, dmg: 9,  range: 2.1, rate: 0.45, nodeDmg: 1, yieldMul: 0.5, stamina: 4 },
@@ -11,11 +12,20 @@ const STATS = {
   spear:   { melee: true, dmg: 38, range: 3.3, rate: 0.85, nodeDmg: 1, yieldMul: 0.4, stamina: 7 },
   torch:   { melee: true, dmg: 12, range: 2.2, rate: 0.6, nodeDmg: 0.5, yieldMul: 0.3, stamina: 4 },
   pistol:  { gun: true, dmg: 30, rate: 0.16, spread: 0.014, adsSpread: 0.004, recoil: 0.035, auto: false, reload: 1.5, range: 140, sound: 'gunshot_pistol', noise: 95, zoom: 0.85 },
-  rifle:   { gun: true, dmg: 26, rate: 0.1, spread: 0.028, adsSpread: 0.006, recoil: 0.022, auto: true, reload: 2.3, range: 240, sound: 'gunshot_rifle', noise: 150, zoom: 0.72 },
+  rifle:   { gun: true, dmg: 72, rate: 0.95, spread: 0.02, adsSpread: 0.0025, recoil: 0.055, auto: false, reload: 2.6, range: 260, sound: 'gunshot_rifle', noise: 150, zoom: 0.72, boltAction: true, magCap: 5 },
   bow:     { bow: true, dmg: 64, draw: 0.85, zoom: 0.85 },
 };
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _P = new THREE.Vector3(), _Q = new THREE.Quaternion(), _k = new THREE.Vector3(), _hp = new THREE.Vector3(), _hq = new THREE.Quaternion();
+// realistic weapon models (web/assets/weapons) used as viewmodels for these equip ids
+const REAL = { rifle: 'weapons/rifle', pistol: 'weapons/pistol', hatchet: 'weapons/hatchet' };
+// keyframed hand paths: [[t, pose], ...] -> [poseA, poseB, blend]
+function seg(keys, t) {
+  for (let i = 0; i < keys.length - 1; i++) if (t <= keys[i + 1][0]) return [keys[i][1], keys[i + 1][1], smoothstep(keys[i][0], keys[i + 1][0], t)];
+  const l = keys[keys.length - 1][1]; return [l, l, 0];
+}
+const ramp = (t, a, b) => smoothstep(a, b, t);
 
 function stdMat(color, rough = 0.7, metal = 0) { return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }); }
 
@@ -87,6 +97,11 @@ export class Weapons {
     this.hitmarker = 0;
     this.progress = null;
     this.vm.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+    // first-person forearms + hands cut from the castaway avatar, IK'd onto the weapon grips
+    this.fp = hasAsset('chars/fp_arms') ? new FPArms() : null;
+    if (this.fp && !this.fp.ok) this.fp = null;
+    if (this.fp) { this.vm.add(this.fp.root); this.armR.visible = this.armL.visible = false; }
+    this.wpn = null; this.slideKick = 0;
   }
 
   get stack() { return this.slot >= 0 ? this.G.inventory.slots[this.slot] : null; }
@@ -105,9 +120,12 @@ export class Weapons {
     if (this.ghost) { G.scene.remove(this.ghost); this.ghost = null; }
     this.reloading = 0; this.drawing = 0; this.anim = null; this.equipT = 0;
     this.setTorch(false);
+    this.wpn = null;
     if (id) {
       const assetName = def.equip && ['rifle', 'pistol', 'hatchet', 'spear', 'bow', 'torch'].includes(def.equip) ? def.equip : null;
-      let obj = assetName ? cloneAsset(assetName) : null;
+      this.wpn = REAL[def.equip] && hasAsset(REAL[def.equip]) ? makeWeapon(def.equip) : null;
+      if (this.wpn) for (const sc of this.wpn.scopes) sc.visible = false; // iron sights: the scope would block them
+      let obj = this.wpn ? this.wpn.obj : assetName ? cloneAsset(assetName) : null;
       if (obj) obj.rotation.y = Math.PI; // models face +Z; the camera looks down -Z
       else { obj = fallbackItem(def.equip || id); obj.rotation.y = Math.PI; }
       obj.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -255,7 +273,7 @@ export class Weapons {
       this.reloading -= dt;
       this.progress = { label: 'Reloading', value: 1 - this.reloading / S.reload };
       if (this.reloading <= 0) {
-        const need = def.mag - (st.mag || 0);
+        const need = this.magSize(def) - (st.mag || 0);
         const have = G.inventory.count(def.ammo);
         const k = Math.min(need, have);
         if (k > 0) { G.inventory.remove(def.ammo, k); st.mag = (st.mag || 0) + k; }
@@ -264,7 +282,7 @@ export class Weapons {
       return;
     }
     this.progress = null;
-    if (input.pressed('KeyR') && (st.mag || 0) < def.mag && G.inventory.count(def.ammo) > 0) { this.startReload(); return; }
+    if (input.pressed('KeyR') && (st.mag || 0) < this.magSize(def) && G.inventory.count(def.ammo) > 0) { this.startReload(); return; }
     const trigger = S.auto ? input.mouse.left : input.mouse.leftPressed;
     if (trigger && this.cool <= 0) {
       if ((st.mag || 0) <= 0) {
@@ -279,6 +297,7 @@ export class Weapons {
     }
   }
 
+  magSize(def) { return this.stats.magCap ? Math.min(this.stats.magCap, def.mag) : def.mag; }
   startReload() { this.reloading = this.stats.reload; this.G.audio.play('reload'); this.anim = 'reload'; this.animT = 0; }
 
   fire() {
@@ -293,7 +312,8 @@ export class Weapons {
     G.fx.muzzle(muzzle, dir, this.id === 'rifle');
     G.audio.play(S.sound, { volume: 1 });
     G.ai.noise(P.pos, S.noise, 'gunshot');
-    this.kick = 1;
+    this.kick = 1; this.slideKick = 1;
+    if (S.boltAction) { this.anim = 'bolt'; this.animT = 0; setTimeout(() => this.G.audio.play('reload', { volume: 0.35, pitch: 1.5 }), 260); }
     P.recoil += S.recoil * (this.aimT > 0.5 ? 0.6 : 1);
     P.recoilYaw += (Math.random() - 0.5) * S.recoil * 0.5;
     P.pitch += S.recoil * 0.35;
@@ -425,7 +445,7 @@ export class Weapons {
   animate(dt, input) {
     const P = this.G.player;
     if (this.anim) {
-      const dur = this.anim === 'swing' ? this.stats.rate * 0.95 : this.anim === 'reload' ? this.stats.reload || 1.5 : 0.9;
+      const dur = this.anim === 'swing' ? this.stats.rate * 0.95 : this.anim === 'reload' ? this.stats.reload || 1.5 : this.anim === 'bolt' ? this.stats.rate * 0.85 : 0.9;
       this.animT += dt / dur;
       if (this.animT >= 1) { this.anim = null; this.animT = 0; }
     }
@@ -433,15 +453,32 @@ export class Weapons {
     this.sway.x = damp(this.sway.x, clamp(-m.dx * 0.0006, -0.04, 0.04), 10, dt);
     this.sway.y = damp(this.sway.y, clamp(m.dy * 0.0006, -0.04, 0.04), 10, dt);
     this.kick = damp(this.kick, 0, 16, dt);
+    this.slideKick = damp(this.slideKick, 0, 26, dt);
     const bob = P.bobPhase, ba = P.bobAmt;
     const def = this.id ? ITEMS[this.id] : null;
     const kind = def?.equip || (def ? 'item' : 'fists');
-    const a = this.aimT;
+    const real = !!(this.wpn && this.itemObj === this.wpn.obj);
+    const rl = this.anim === 'reload' ? this.animT : -1, bolt = this.anim === 'bolt' ? this.animT : -1;
+    // working the bolt / reloading pulls the weapon partly out of the shoulder
+    const busy = rl >= 0 ? ramp(rl, 0, 0.12) - ramp(rl, 0.88, 1) : bolt >= 0 ? ramp(bolt, 0, 0.15) - ramp(bolt, 0.75, 1) : 0;
+    const a = this.aimT * (1 - (rl >= 0 ? busy : 0.55 * busy));
     const H = this.itemHolder;
     // base pose
     let px = 0.2, py = -0.2, pz = -0.42, rx = 0, ry = 0, rz = 0;
     let rArm = [0.2, -0.24, -0.3, 0, 0, 0], lArm = [-0.25, -0.35, -0.3, 0.2, 0, 0], showL = false, showR = true;
-    switch (kind) {
+    if (real) {
+      // hip pose blended into a true sight picture: rear and front sight on the camera axis
+      const sr = this.wpn.pts.sight_rear || _t.set(0, 0.07, 0);
+      let hip, hr, relief;
+      if (kind === 'rifle') { hip = [0.118, -0.148, -0.17]; hr = [0.025, 0.05, 0.06]; relief = 0.27; }
+      else if (kind === 'pistol') { hip = [0.12, -0.14, -0.34]; hr = [0.03, 0.06, 0.03]; relief = 0.43; }
+      else { hip = [0.2, -0.28, -0.34]; hr = [-0.55, 0.18, -0.12]; relief = 0; }
+      const ads = [sr.x, -sr.y, -relief + sr.z];
+      const aa = relief ? a : 0;
+      px = hip[0] + (ads[0] - hip[0]) * aa; py = hip[1] + (ads[1] - hip[1]) * aa; pz = hip[2] + (ads[2] - hip[2]) * aa;
+      rx = hr[0] * (1 - aa); ry = hr[1] * (1 - aa); rz = hr[2] * (1 - aa);
+      showL = kind !== 'hatchet';
+    } else switch (kind) {
       case 'rifle': px = 0.17 * (1 - a); py = -0.17 + a * 0.085; pz = -0.38 + a * 0.06; rArm = [px + 0.01, py - 0.06, pz + 0.18, -0.2, 0, 0]; lArm = [px - 0.03, py - 0.04, pz - 0.18, -0.1, 0, 0]; showL = true; break;
       case 'pistol': px = 0.16 * (1 - a); py = -0.16 + a * 0.07; pz = -0.36 + a * 0.02; rArm = [px, py - 0.07, pz + 0.05, -0.15, 0, 0]; lArm = [px - 0.04, py - 0.08, pz + 0.06, -0.1, 0.4, 0]; showL = a > 0.3; break;
       case 'bow': px = -0.05; py = -0.12; pz = -0.45; rz = 0.15; lArm = [px, py - 0.02, pz + 0.05, -0.1, 0, 0]; rArm = [0.05, -0.12, -0.2 + this.drawing * 0.15, 0, 0, 0]; showL = true; break;
@@ -451,10 +488,10 @@ export class Weapons {
       default: px = 0.16; py = -0.19; pz = -0.36; rArm = [0.16, -0.24, -0.3, 0, 0, 0];
     }
     // procedural motion
-    const idle = Math.sin(this.G.time * 1.4) * 0.004;
+    const idle = Math.sin(this.G.time * 1.4) * 0.004 * (1 - a * 0.6);
     const bx = Math.cos(bob) * 0.012 * ba * (1 - a * 0.85), by = Math.abs(Math.sin(bob)) * 0.014 * ba * (1 - a * 0.85);
-    let ox = bx + this.sway.x, oy = -by + idle + this.sway.y - (1 - this.equipT) * 0.35, oz = this.kick * 0.06;
-    let arx = this.kick * 0.12, ary = 0, arz = 0;
+    let ox = bx + this.sway.x * (1 - a * 0.6), oy = -by + idle + this.sway.y * (1 - a * 0.6) - (1 - this.equipT) * 0.35, oz = this.kick * (real ? 0.035 + 0.03 * (1 - a) : 0.06);
+    let arx = this.kick * (real ? 0.07 : 0.12), ary = 0, arz = 0;
     if (this.anim === 'swing') {
       const t = this.animT;
       const wind = Math.sin(Math.min(1, t / 0.35) * Math.PI * 0.5), strike = t > 0.35 ? Math.sin(Math.min(1, (t - 0.35) / 0.25) * Math.PI * 0.5) : 0, rec = t > 0.65 ? (t - 0.65) / 0.35 : 0;
@@ -462,19 +499,120 @@ export class Weapons {
       else if (kind === 'fists') { oz += -0.25 * strike * (1 - rec); ox -= 0.08 * strike * (1 - rec); }
       else { arx += 0.9 * wind * (1 - strike) - 1.5 * strike * (1 - rec); arz += -0.35 * strike * (1 - rec); ox -= 0.12 * strike * (1 - rec); oy += 0.05 * wind * (1 - strike); }
     }
-    if (this.anim === 'reload') { const t = Math.sin(this.animT * Math.PI); oy -= 0.12 * t; arz += 0.6 * t; arx -= 0.3 * t; }
+    if (this.anim === 'reload' && !real) { const t = Math.sin(this.animT * Math.PI); oy -= 0.12 * t; arz += 0.6 * t; arx -= 0.3 * t; }
+    if (real && kind === 'rifle' && busy > 0) { ox -= 0.035 * busy; oy += (rl >= 0 ? 0.03 : -0.02) * busy; oz -= 0.03 * busy; arz += (rl >= 0 ? 0.42 : 0.18) * busy; arx += (rl >= 0 ? 0.18 : 0.05) * busy; }
+    if (real && kind === 'pistol' && rl >= 0) { const e = ramp(rl, 0, 0.12) - ramp(rl, 0.9, 1); ox -= 0.06 * e; oy += 0.02 * e; arz -= 0.35 * e; arx += 0.25 * e; ary -= 0.2 * e; }
     if (this.anim === 'eat') { const t = Math.sin(this.animT * Math.PI); ox -= 0.15 * t; oy += 0.1 * t; oz += 0.15 * t; arx += 0.6 * t; }
     if (P.sprinting && !this.anim) { arx -= 0.25; ary += 0.4; ox += 0.04; oy -= 0.04; }
     H.position.set(px + ox, py + oy, pz + oz);
     H.rotation.set(rx + arx, ry + ary, rz + arz);
-    this.armR.visible = showR; this.armL.visible = showL;
-    this.armR.position.set(rArm[0] + ox, rArm[1] + oy, rArm[2] + oz);
-    this.armR.rotation.set(rArm[3] + arx * 0.8, rArm[4] + ary, rArm[5] + arz * 0.8);
-    this.armL.position.set(lArm[0] + ox * (kind === 'fists' ? -1 : 1), lArm[1] + oy, lArm[2] + oz * (kind === 'fists' ? 0.2 : 1));
-    this.armL.rotation.set(lArm[3] + arx * 0.5, lArm[4], lArm[5]);
-    if (kind === 'fists' && this.anim === 'swing') { this.armR.position.z += -0.2 * Math.sin(this.animT * Math.PI); }
+    if (real) this.animateParts(kind, rl, bolt);
+    if (this.fp) {
+      this.armR.visible = this.armL.visible = false;
+      this.poseArms(kind, real, rl, bolt, showR, showL, rArm, lArm, ox, oy, oz);
+    } else {
+      this.armR.visible = showR; this.armL.visible = showL;
+      this.armR.position.set(rArm[0] + ox, rArm[1] + oy, rArm[2] + oz);
+      this.armR.rotation.set(rArm[3] + arx * 0.8, rArm[4] + ary, rArm[5] + arz * 0.8);
+      this.armL.position.set(lArm[0] + ox * (kind === 'fists' ? -1 : 1), lArm[1] + oy, lArm[2] + oz * (kind === 'fists' ? 0.2 : 1));
+      this.armL.rotation.set(lArm[3] + arx * 0.5, lArm[4], lArm[5]);
+      if (kind === 'fists' && this.anim === 'swing') { this.armR.position.z += -0.2 * Math.sin(this.animT * Math.PI); }
+    }
     this.torchLight.position.set(H.position.x, H.position.y + 0.25, H.position.z - 0.2);
     this.vm.visible = !P.dead && !this.G.cinematic;
+  }
+
+  // moving parts: rifle bolt (lift + pull), pistol slide blowback / rack and magazine change
+  animateParts(kind, rl, bolt) {
+    const W = this.wpn, pr = W.parts;
+    const rest = (o) => { o.position.copy(o.userData.rest.p); o.quaternion.copy(o.userData.rest.q); };
+    if (kind === 'rifle') {
+      let lift = 0, pull = 0;
+      if (rl >= 0) { lift = ramp(rl, 0.1, 0.17) - ramp(rl, 0.8, 0.86); pull = ramp(rl, 0.17, 0.26) - ramp(rl, 0.72, 0.8); }
+      else if (bolt >= 0) { lift = ramp(bolt, 0.16, 0.27) - ramp(bolt, 0.6, 0.72); pull = ramp(bolt, 0.27, 0.42) - ramp(bolt, 0.46, 0.6); }
+      this.boltLift = lift; this.boltPull = pull;
+      for (const o of [pr.bolt, pr.bolt_body]) {
+        if (!o) continue;
+        rest(o);
+        o.quaternion.multiply(_q.setFromAxisAngle(_t.set(0, 0, 1), -1.25 * lift));
+        o.position.z -= 0.085 * pull;
+      }
+    } else if (kind === 'pistol') {
+      let back = this.slideKick * 0.028;
+      if (rl >= 0) back = Math.max(back, 0.034 * (ramp(rl, 0.72, 0.8) - ramp(rl, 0.8, 0.83)));
+      if (pr.slide) { rest(pr.slide); pr.slide.position.z -= back; }
+      if (pr.hammer) { rest(pr.hammer); pr.hammer.rotateX(-0.5 * Math.min(1, this.slideKick * 2)); }
+      if (pr.mag) {
+        rest(pr.mag);
+        let drop = 0, vis = true;
+        if (rl >= 0) {
+          if (rl < 0.3) { drop = 0.3 * ramp(rl, 0.06, 0.22) ** 2; vis = rl < 0.24; }
+          else if (rl < 0.42) vis = false;
+          else drop = 0.13 * (1 - ramp(rl, 0.42, 0.62));
+        }
+        pr.mag.position.y -= drop; pr.mag.visible = vis;
+      }
+    }
+  }
+
+  // knob of the rifle bolt in weapon space, following the bolt's lift and pull
+  boltKnob(out) {
+    const W = this.wpn, b = W.parts.bolt, k0 = W.pts.bolt_knob;
+    if (!b || !k0) return out.set(-0.03, 0.04, 0.16);
+    out.copy(k0).sub(b.userData.rest.p).applyQuaternion(b.quaternion).add(b.position);
+    return out;
+  }
+
+  // first-person arms: hands on the weapon's grip points (or the reload / bolt hand paths)
+  poseArms(kind, real, rl, bolt, showR, showL, rArm, lArm, ox, oy, oz) {
+    const fp = this.fp, cam = this.G.camera;
+    cam.updateMatrixWorld();
+    const H = this.itemHolder;
+    H.updateMatrixWorld(true);
+    if (real) {
+      const obj = this.wpn.obj, pts = this.wpn.pts;
+      obj.matrixWorld.decompose(_P, _Q, _k);
+      const pose = (side, name) => {
+        switch (name) {
+          case 'grip': if (!fp.fromWeapon(side, kind, _P, _Q, pts)) fp.hands[side].on = false; break;
+          case 'knob': fp.fromWeaponFrame(side, _P, _Q, this.boltKnob(_k), [0, 0.25, 1], [0.75, 0.65, 0]); break;
+          case 'port': { const dip = rl > 0.3 && rl < 0.7 ? 0.014 * Math.abs(Math.sin((rl - 0.3) * Math.PI * 12.5)) : 0; fp.fromWeaponFrame(side, _P, _Q, _k.set(0.004, 0.118 - dip, 0.2), [-0.55, 0, 0.83], [0, -1, 0.1]); break; }
+          case 'well': fp.fromWeaponFrame(side, _P, _Q, _k.set(0.01, -0.105 - (rl < 0.62 ? 0.13 * (1 - ramp(rl, 0.42, 0.62)) : 0), 0.0), [-0.2, 0.1, 1], [0, 1, 0]); break;
+          case 'rack': case 'rack2': fp.fromWeaponFrame(side, _P, _Q, _k.set(0.0, 0.085, name === 'rack' ? -0.03 : -0.07), [-1, 0, 0.15], [0, -1, 0]); break;
+          case 'off': fp.fromCamera(side, cam, _k.set(-0.1, -0.45, -0.18), [0, 0.6, -1], [0.3, 1, 0]); break;
+        }
+      };
+      const blend = (side, [A, B, u]) => {
+        pose(side, A);
+        const h = fp.hands[side];
+        if (A === B || u <= 0) return;
+        const onA = h.on; _hp.copy(h.pos); _hq.copy(h.quat);
+        pose(side, B);
+        if (onA && h.on) { h.pos.lerpVectors(_hp, h.pos, u); h.quat.slerpQuaternions(_hq, h.quat, u); }
+        else if (!h.on && onA && u < 0.5) { h.on = true; h.pos.copy(_hp); h.quat.copy(_hq); }
+      };
+      if (kind === 'rifle') {
+        blend('r', rl >= 0 ? seg([[0, 'grip'], [0.08, 'knob'], [0.88, 'knob'], [0.96, 'grip']], rl) : bolt >= 0 ? seg([[0, 'grip'], [0.15, 'knob'], [0.7, 'knob'], [0.9, 'grip']], bolt) : ['grip', 'grip', 0]);
+        blend('l', rl >= 0 ? seg([[0, 'grip'], [0.24, 'grip'], [0.32, 'port'], [0.7, 'port'], [0.8, 'grip']], rl) : ['grip', 'grip', 0]);
+      } else if (kind === 'pistol') {
+        blend('r', ['grip', 'grip', 0]);
+        blend('l', rl >= 0 ? seg([[0, 'grip'], [0.08, 'grip'], [0.26, 'off'], [0.4, 'off'], [0.5, 'well'], [0.63, 'well'], [0.71, 'rack'], [0.79, 'rack2'], [0.9, 'grip']], rl) : ['grip', 'grip', 0]);
+      } else {
+        blend('r', ['grip', 'grip', 0]);
+        fp.hands.l.on = false;
+      }
+      for (const s of ['r', 'l']) fp.hands[s].curl = 1;
+    } else {
+      // older props: hands at the classic anchor points, turning with the held item
+      H.matrixWorld.decompose(_P, _Q, _k);
+      const hp = H.position;
+      if (showR) fp.fromWeaponFrame('r', _P, _Q, _t.set(rArm[0] + ox - hp.x, rArm[1] + oy - hp.y + 0.03, rArm[2] + oz - hp.z - 0.03), [0, 0.35, -1], [-1, 0, 0]);
+      else fp.hands.r.on = false;
+      if (showL) fp.fromWeaponFrame('l', _P, _Q, _t.set(lArm[0] + ox - hp.x, lArm[1] + oy - hp.y + 0.03, lArm[2] + oz - hp.z - 0.03), [0, 0.35, -1], [1, 0, 0]);
+      else fp.hands.l.on = false;
+      fp.hands.r.curl = fp.hands.l.curl = 1;
+    }
+    fp.solve(cam);
   }
 }
 

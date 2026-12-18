@@ -4,8 +4,10 @@ import { cloneAssetUnique, cloneAsset } from './assets.js';
 import { heightAt, waterLevelAt } from './world/heightfield.js';
 import { DIFFICULTIES } from './data.js';
 import { damp, angleDiff, clamp, mulberry32 } from './util/noise.js';
+import { CharacterRig, charactersReady, SMUGGLER_MODELS, BOSS_MODEL, SHIRT_TINTS, PANTS_TINTS } from './characters.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
+const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
 const rnd = mulberry32(8080);
 const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'upper_arm_l', 'forearm_l', 'hand_l', 'upper_arm_r', 'forearm_r', 'hand_r', 'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r'];
 const SHIRTS = [0x7a2a24, 0x2f3a2a, 0x3b4654, 0x6b5a3e, 0x1f2326, 0x8a6a3a];
@@ -98,6 +100,15 @@ class Smuggler extends Agent {
     this.burst = 0; this.shotCool = 1; this.reaction = 0; this.strafeDir = rnd() < 0.5 ? -1 : 1; this.strafeT = 0;
     this.percT = rnd() * 0.2; this.aimPitch = 0; this.headYaw = 0; this.stationary = this.role === 'sniper' || opts.stationary;
     this.loot = opts.loot || null;
+    // realistic skinned character (web/assets/chars) with procedural aim + IK; falls back to the old rig
+    if (charactersReady()) {
+      const boss = this.role === 'boss';
+      const rig = new CharacterRig(boss ? BOSS_MODEL : SMUGGLER_MODELS[Math.floor(rnd() * SMUGGLER_MODELS.length)], {
+        weapon: this.weapon, scale: boss ? 1.08 : 1, rnd,
+        shirt: boss ? null : SHIRT_TINTS[Math.floor(rnd() * SHIRT_TINTS.length)], pants: boss ? null : PANTS_TINTS[Math.floor(rnd() * PANTS_TINTS.length)],
+      });
+      if (rig.ok) { this.rig = rig; this.root.add(rig.root); this.body = rig.model; this.J = {}; this.gun = null; this.setGround(); return; }
+    }
     const body = cloneAssetUnique('smuggler') || procHumanoid();
     this.body = body;
     this.root.add(body);
@@ -146,9 +157,10 @@ class Smuggler extends Agent {
     if (!this.alive) return;
     this.health -= amount;
     this.G.audio.play('hurt', { position: this.pos, pitch: 0.8, volume: 0.6 });
-    if (fromPos) { this.lastKnown.copy(this.G.player.pos); }
+    if (fromPos) { this.lastKnown.copy(this.G.player.pos); this.lastHitFrom = fromPos.clone(); }
     this.awareness = 1; this.alert(true);
     this.flinch = 0.25;
+    if (this.rig) { const head = point && point.y - this.pos.y > 1.48 * this.rig.scale; this.rig.hit(head ? 'head' : 'chest', 1); }
     if (this.health <= 0) this.die(kind);
   }
 
@@ -170,6 +182,7 @@ class Smuggler extends Agent {
     this.G.stats.smugglersKilled = (this.G.stats.smugglersKilled || 0) + 1;
     this.G.audio.play('death', { position: this.pos, volume: 0.7 });
     this.G.bus.emit('ai:killed', { agent: this });
+    if (this.rig) this.rig.die(this.lastHitFrom || this.G.player.pos, this.G.scene, (x, z, y) => this.G.collision.groundAt(x, z, y));
     const items = [[this.weapon === 'pistol' ? 'ammo_pistol' : 'ammo_rifle', 8 + Math.floor(rnd() * 16)]];
     if (!this.G.inventory.count(this.weapon) && rnd() < 0.85) items.push([this.weapon, 1]);
     if (rnd() < 0.3) items.push(['canned_food', 1]);
@@ -178,6 +191,19 @@ class Smuggler extends Agent {
     if (rnd() < 0.15) items.push(['bandage', 2]);
     if (this.loot) for (const l of this.loot) items.push(l);
     setTimeout(() => this.dropLoot(items), 600);
+  }
+
+  // the weapon the rig dropped becomes the visual of the weapon pickup (collecting it removes it)
+  dropLoot(items) {
+    if (this.lootDropped) return;
+    const prop = this.rig?.takeDroppedWeapon();
+    const wi = prop ? items.findIndex(([id]) => id === this.weapon) : -1;
+    if (wi >= 0) {
+      const [id, n] = items.splice(wi, 1)[0];
+      const it = this.G.interact.spawnPickup(id, n, prop.position.clone(), { rotY: 0 });
+      if (it?.mesh) { it.mesh.traverse((o) => { if (o.isMesh) o.visible = false; }); prop.updateMatrixWorld(true); it.mesh.attach(prop); this.rig.drop = null; }
+    }
+    super.dropLoot(items);
   }
 
   canSeePlayer() {
@@ -287,7 +313,8 @@ class Smuggler extends Agent {
 
   shoot(dist, diff) {
     const G = this.G, P = G.player;
-    const muzzle = this.gun.localToWorld(this.muzzleLocal.clone());
+    const muzzle = this.rig ? this.rig.muzzleWorld(new THREE.Vector3()) : this.gun.localToWorld(this.muzzleLocal.clone());
+    this.rig?.fire();
     _w.set(P.pos.x, P.pos.y + (P.crouched ? 0.9 : 1.3), P.pos.z);
     const dir = _v.subVectors(_w, muzzle).normalize();
     G.fx.muzzle(muzzle, dir, this.weapon !== 'pistol');
@@ -323,6 +350,17 @@ class Smuggler extends Agent {
   animate(dt, distP) {
     this.root.visible = distP < this.G.settings.viewDistance * 0.45;
     this.root.position.copy(this.pos);
+    if (this.rig) {
+      this.root.rotation.set(0, 0, 0);
+      if (!this.root.visible) return;
+      const st = this.state, aiming = st === 'alert' || st === 'suspicious';
+      this.rig.update(dt, {
+        yaw: this.yaw, raise: st === 'alert' ? 1 : st === 'suspicious' || st === 'search' ? 0.35 : 0,
+        aimYaw: aiming ? Math.atan2(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z) : this.yaw,
+        aimPitch: this.aimPitch, headYaw: this.headYaw, dist: distP, inView: this.G.ai.inView(this),
+      });
+      return;
+    }
     this.root.rotation.set(0, this.yaw, 0);
     if (!this.root.visible || distP > 120 && Math.floor(this.animT * 20) % 3) return;
     const s = this.speed;
@@ -351,6 +389,14 @@ class Smuggler extends Agent {
 
   updateDeath(dt) {
     this.deathT += dt;
+    if (this.rig) {
+      this.root.position.copy(this.pos); this.root.rotation.set(0, 0, 0);
+      if (this.deathT > 240) { if (!this.disposed) { this.disposed = true; this.root.visible = false; this.rig.dispose(); } return; }
+      const d = this.pos.distanceTo(this.G.player.pos);
+      this.root.visible = d < this.G.settings.viewDistance * 0.45;
+      if (this.root.visible || this.deathT < 3) this.rig.updateDeath(dt, { inView: this.G.ai.inView(this) });
+      return;
+    }
     const t = Math.min(1, this.deathT / 0.7);
     const e = t * t;
     this.root.position.set(this.pos.x, this.pos.y + 0.12 * e, this.pos.z);
@@ -451,6 +497,8 @@ class Animal extends Agent {
 
 export class AIManager {
   constructor(G) { this.G = G; this.agents = []; this.boss = null; }
+  // camera frustum test for skipping animation work on off-screen characters
+  inView(a) { _sph.center.set(a.pos.x, a.pos.y + 0.9, a.pos.z); _sph.radius = 1.9; return _frustum.intersectsSphere(_sph); }
   spawnSmuggler(pos, opts) { const a = new Smuggler(this.G, pos, opts); this.agents.push(a); if (opts?.role === 'boss') this.boss = a; return a; }
   spawnAnimal(kind, pos) { const a = new Animal(this.G, kind, pos); this.agents.push(a); return a; }
 
@@ -472,12 +520,14 @@ export class AIManager {
       if (!a.alive) continue;
       const dx = a.pos.x - origin.x, dz = a.pos.z - origin.z;
       if (dx * dx + dz * dz > (maxDist + 3) ** 2) continue;
-      const spheres = a.kind === 'smuggler'
+      // smugglers with a skinned rig: spheres follow the head, chest, belly, pelvis and leg bones
+      const live = a.rig ? a.rig.hitSpheres() : null;
+      const spheres = live || (a.kind === 'smuggler'
         ? [['head', 0, 1.7, 0, 0.15], ['body', 0, 1.35, 0, 0.27], ['body', 0, 1.0, 0, 0.25], ['body', 0, 0.55, 0, 0.24]]
-        : a.kind === 'boar' ? [['body', 0, 0.55, 0, 0.45], ['head', Math.sin(a.yaw) * 0.65, 0.55, Math.cos(a.yaw) * 0.65, 0.25]] : [['body', 0, 0.12, 0, 0.28]];
+        : a.kind === 'boar' ? [['body', 0, 0.55, 0, 0.45], ['head', Math.sin(a.yaw) * 0.65, 0.55, Math.cos(a.yaw) * 0.65, 0.25]] : [['body', 0, 0.12, 0, 0.28]]);
       const sc = a.role === 'boss' ? 1.08 : 1;
       for (const [part, ox, oy, oz, r] of spheres) {
-        const cx = a.pos.x + ox, cy = a.pos.y + oy * sc, cz = a.pos.z + oz;
+        const cx = live ? ox : a.pos.x + ox, cy = live ? oy : a.pos.y + oy * sc, cz = live ? oz : a.pos.z + oz;
         const lx = origin.x - cx, ly = origin.y - cy, lz = origin.z - cz;
         const b = lx * dir.x + ly * dir.y + lz * dir.z, c = lx * lx + ly * ly + lz * lz - r * r;
         const disc = b * b - c;
@@ -493,7 +543,8 @@ export class AIManager {
   anyAlert() { return this.agents.some((a) => a.alive && a.kind === 'smuggler' && a.state === 'alert' && a.pos.distanceTo(this.G.player.pos) < 120); }
 
   update(dt) {
-    const P = this.G.player.pos;
+    const P = this.G.player.pos, cam = this.G.camera;
+    if (cam) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const a of this.agents) {
       const d = a.pos.distanceTo(P);
       if (d > 320 && a.alive) { a._skip = (a._skip || 0) + dt; if (a._skip < 0.5) continue; a.update(a._skip); a._skip = 0; continue; }
