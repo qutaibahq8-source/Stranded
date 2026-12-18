@@ -43,7 +43,7 @@ export const ITEMS = {
   wood:        { name: 'Wood',          icon: 'wood',       stack: 50, desc: 'Driftwood and branches. Burns well.' },
   stone:       { name: 'Stone',         icon: 'stone',      stack: 50, desc: 'Basalt and coral stone.' },
   fiber:       { name: 'Plant Fiber',   icon: 'fiber',      stack: 60, desc: 'Twisted into cord, it holds things together.' },
-  scrap:       { name: 'Scrap Metal',   icon: 'scrap',      stack: 40, desc: 'Torn aluminum from the airframe.' },
+  scrap:       { name: 'Scrap Metal',   icon: 'scrap',      stack: 40, desc: 'Torn metal from the airframe. Good for tool heads.' },
   hide:        { name: 'Hide',          icon: 'hide',       stack: 20, desc: 'Tough boar hide.' },
   // food & water
   coconut:     { name: 'Coconut',       icon: 'coconut',    stack: 10, consumable: { food: 10, water: 18 }, desc: 'Water and meat in one shell.' },
@@ -61,11 +61,11 @@ export const ITEMS = {
   ammo_pistol: { name: '9mm Rounds',    icon: 'ammo_pistol',stack: 120, desc: 'For the pistol.' },
   ammo_rifle:  { name: '7.62mm Rounds', icon: 'ammo_rifle', stack: 180, desc: 'For the rifle.' },
   // tools & weapons
-  hatchet:     { name: 'Stone Hatchet', icon: 'hatchet',    stack: 1, equip: 'hatchet', durability: 150, desc: 'Chops wood, cracks stone, splits skulls.' },
+  hatchet:     { name: 'Hatchet',       icon: 'hatchet',    stack: 1, equip: 'hatchet', durability: 150, desc: 'A salvaged steel head on a fresh haft. Chops wood, cracks stone, splits skulls.' },
   spear:       { name: 'Spear',         icon: 'spear',      stack: 1, equip: 'spear',   durability: 100, desc: 'Long reach. Good for boar and fish.' },
   bow:         { name: 'Bow',           icon: 'bow',        stack: 1, equip: 'bow', ammo: 'arrow', desc: 'Silent. Hold to draw, release to fire.' },
   pistol:      { name: 'Pistol',        icon: 'pistol',     stack: 1, equip: 'pistol', ammo: 'ammo_pistol', mag: 12, desc: '9mm sidearm taken from a smuggler.' },
-  rifle:       { name: 'Assault Rifle', icon: 'rifle',      stack: 1, equip: 'rifle',  ammo: 'ammo_rifle',  mag: 30, desc: 'Loud, heavy, effective.' },
+  rifle:       { name: 'Bolt-Action Rifle', icon: 'rifle',  stack: 1, equip: 'rifle',  ammo: 'ammo_rifle',  mag: 5, desc: 'Five rounds, worked by hand. Loud, slow and deadly accurate.' },
   torch:       { name: 'Torch',         icon: 'torch',      stack: 5, equip: 'torch', durability: 360, desc: 'Burns for six minutes.' },
   campfire:    { name: 'Campfire Kit',  icon: 'campfire',   stack: 5, placeable: 'campfire', desc: 'Place to cook food and set a respawn point.' },
   // key items
@@ -90,7 +90,7 @@ export const HOTBAR_SLOTS = 6;
 //  Crafting. station: null = anywhere, 'campfire' = within 4 m of a lit campfire.
 // ---------------------------------------------------------------------
 export const RECIPES = [
-  { id: 'hatchet',     out: { id: 'hatchet', count: 1 },     cost: { wood: 3, stone: 2, fiber: 4 }, station: null, time: 2.0 },
+  { id: 'hatchet',     out: { id: 'hatchet', count: 1 },     cost: { wood: 2, scrap: 1, fiber: 3 }, station: null, time: 2.0 },
   { id: 'spear',       out: { id: 'spear', count: 1 },       cost: { wood: 4, stone: 1, fiber: 3 }, station: null, time: 2.0 },
   { id: 'torch',       out: { id: 'torch', count: 1 },       cost: { wood: 2, fiber: 2 },           station: null, time: 1.0 },
   { id: 'bandage',     out: { id: 'bandage', count: 2 },     cost: { fiber: 5 },                     station: null, time: 1.5 },

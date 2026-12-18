@@ -4,6 +4,7 @@ import { ITEMS } from './data.js';
 import { cloneAsset } from './assets.js';
 import { heightAt } from './world/heightfield.js';
 import { makeSoftSprite } from './util/textures.js';
+import { makeWeapon, WEAPON_MODELS } from './characters.js';
 
 const _c = new THREE.Vector3();
 let glintTex = null;
@@ -12,6 +13,18 @@ function pickupMesh(G, id) {
   // plane parts reuse the real node from plane.glb
   const def = ITEMS[id];
   if (def?.part && id !== 'fuel_can') { const m = G.plane?.partModel(id); if (m) return m; }
+  // real scanned weapons lie on their side on the ground
+  if (WEAPON_MODELS[id]) {
+    const w = makeWeapon(id);
+    if (w) {
+      const g = new THREE.Group();
+      w.obj.rotation.set(0, 0, Math.PI / 2);
+      g.add(w.obj);
+      const box = new THREE.Box3().setFromObject(w.obj);
+      w.obj.position.set(-(box.min.x + box.max.x) / 2, -box.min.y + 0.01, -(box.min.z + box.max.z) / 2);
+      return g;
+    }
+  }
   const assetFor = { fuel_can: 'jerrycan', rifle: 'rifle', pistol: 'pistol', hatchet: 'hatchet', spear: 'spear', bow: 'bow', torch: 'torch', toolbox: null };
   const a = assetFor[id] ? cloneAsset(assetFor[id]) : null;
   if (a) return a;

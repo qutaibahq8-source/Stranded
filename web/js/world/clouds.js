@@ -180,17 +180,30 @@ const MARCH_FRAG = ATMO_GLSL + /* glsl */`
 
 // Temporal accumulation: clouds are far enough to reproject by view rotation alone.
 const RESOLVE_FRAG = /* glsl */`
-  uniform sampler2D tCur; uniform sampler2D tHist; uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform mat4 uPrevVP; uniform float uBlend;
+  uniform sampler2D tCur; uniform sampler2D tHist; uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform mat4 uPrevVP; uniform float uBlend; uniform vec2 uTexel;
   varying vec2 vUv;
   void main() {
-    vec4 cur = texture2D(tCur, vUv);
+    // 3x3 neighbourhood: tent-filtered estimate plus a colour box for clamping the history
+    vec4 c = texture2D(tCur, vUv);
+    vec4 sum = c * 4.0, lo = c, hi = c;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      if (i == 0 && j == 0) continue;
+      vec4 s = texture2D(tCur, vUv + vec2(float(i), float(j)) * uTexel);
+      float w = (i == 0 || j == 0) ? 2.0 : 1.0;
+      sum += s * w; lo = min(lo, s); hi = max(hi, s);
+    }
+    vec4 smooth4 = sum / 16.0;
     vec4 vp = uProjInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
     vec3 dir = normalize(mat3(uCamWorld) * (vp.xyz / vp.w));
     vec4 clip = uPrevVP * vec4(dir, 0.0);
     vec2 puv = clip.xy / clip.w * 0.5 + 0.5;
     float ok = (clip.w > 0.0 && all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0)))) ? 1.0 : 0.0;
-    vec4 hist = texture2D(tHist, puv);
-    gl_FragColor = mix(cur, hist, ok * uBlend);
+    vec4 pad = (hi - lo) * 0.25 + 0.01;
+    vec4 hist = clamp(texture2D(tHist, puv), lo - pad, hi + pad);
+    float b = ok * uBlend;
+    // with little or no history, lean on the spatial filter instead of the raw noisy march
+    vec4 cur = mix(smooth4, c, b);
+    gl_FragColor = mix(cur, hist, b);
   }`;
 
 const _rot = new THREE.Matrix4();
@@ -222,7 +235,7 @@ export class VolumetricClouds {
       uFrame: { value: 0 }, uSteps: { value: this.steps }, uFlash: { value: 0 }, uDark: { value: 0 },
     };
     this.marchMat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: MARCH_FRAG, depthTest: false, depthWrite: false });
-    this.resolveUniforms = { tCur: { value: this.cur.texture }, tHist: { value: null }, uProjInv: this.uniforms.uProjInv, uCamWorld: this.uniforms.uCamWorld, uPrevVP: { value: this.prevVP }, uBlend: { value: 0.85 } };
+    this.resolveUniforms = { tCur: { value: this.cur.texture }, tHist: { value: null }, uProjInv: this.uniforms.uProjInv, uCamWorld: this.uniforms.uCamWorld, uPrevVP: { value: this.prevVP }, uBlend: { value: 0.85 }, uTexel: { value: new THREE.Vector2(0.25, 0.25) } };
     this.resolveMat = new THREE.ShaderMaterial({ uniforms: this.resolveUniforms, vertexShader: VERT, fragmentShader: RESOLVE_FRAG, depthTest: false, depthWrite: false });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.marchMat);
     this.quad.frustumCulled = false;
@@ -291,6 +304,7 @@ export class VolumetricClouds {
     const src = this.hist[this.ping], dst = this.hist[1 - this.ping];
     this.resolveUniforms.tHist.value = src.texture;
     this.resolveUniforms.uBlend.value = this.hasHistory ? 0.82 : 0;
+    this.resolveUniforms.uTexel.value.set(1 / this.w, 1 / this.h);
     this.quad.material = this.resolveMat;
     r.setRenderTarget(dst); r.render(this.qScene, this.qCam);
     this.ping = 1 - this.ping;
