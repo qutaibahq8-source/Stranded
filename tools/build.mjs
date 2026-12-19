@@ -1,6 +1,7 @@
 // Build: list every asset under web/assets, copy them to dist/assets, bundle the game with esbuild, and write
 //   dist/index.html    — the game page (serve the dist folder: `npm run serve`, or GitHub Pages)
 //   dist/stranded.html — the same page as content only
+//   dist-desktop/      — the page, assets and local fonts for the desktop app (desktop/)
 //   dist-artifact/     — the page plus assets for the artifact host, which doesn't serve .glb: each model is
 //                        shipped as base64 text (name.glb.b64.txt) and decoded in the page
 import { build } from 'esbuild';
@@ -95,3 +96,23 @@ for (const f of files) {
 writeFileSync(join(art, 'stranded.html'), `${head}\n<script>window.__STRANDED_WRAP = true;</script>\n${body}\n`);
 writeFileSync(join(art, 'index.html'), `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${head}\n</head>\n<body>\n<script>window.__STRANDED_WRAP = true;</script>\n${body}\n</body>\n</html>\n`);
 console.log(`dist-artifact/ ${files.length} files`);
+
+// 5. desktop copy (not committed; packaged by desktop/): fonts bundled locally so the game runs offline,
+//    and a content security policy that only allows the game's own files.
+const desk = join(root, 'dist-desktop');
+rmSync(desk, { recursive: true, force: true });
+for (const f of files) {
+  const rel = relative(assetsDir, f).split('\\').join('/');
+  mkdirSync(dirname(join(desk, 'assets', rel)), { recursive: true });
+  copyFileSync(f, join(desk, 'assets', rel));
+}
+mkdirSync(join(desk, 'fonts'), { recursive: true });
+for (const f of readdirSync(join(root, 'web/fonts'))) copyFileSync(join(root, 'web/fonts', f), join(desk, 'fonts', f));
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:";
+const deskHead = head
+  .replace(/<link rel="preconnect"[^>]*>\n/g, '')
+  .replace(`<link rel="stylesheet" href="${FONTS}">`, '<link rel="stylesheet" href="fonts/fonts.css">')
+  .replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '');
+if (deskHead.includes('googleapis')) throw new Error('desktop page still references Google Fonts');
+writeFileSync(join(desk, 'index.html'), `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${CSP}">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n${deskHead}\n</head>\n<body>\n${body}\n</body>\n</html>\n`);
+console.log(`dist-desktop/ ${files.length} files + fonts`);

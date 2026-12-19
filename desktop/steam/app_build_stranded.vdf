@@ -1,0 +1,55 @@
+// SteamPipe build script for Stranded. See ../STEAM.md.
+// 1. Replace 1234560 with your App ID, and 1234561-1234563 with your depot IDs.
+// 2. Put this file in the Steamworks SDK at tools/ContentBuilder/scripts/.
+// 3. Copy the builds into tools/ContentBuilder/content/windows, macos and linux.
+// 4. Run:  steamcmd +login <your_build_account> +run_app_build ../scripts/app_build_stranded.vdf +quit
+"AppBuild"
+{
+	"AppID" "1234560"
+	"Desc" "Stranded 1.0.0"
+
+	// Paths are relative to this script.
+	"ContentRoot" "../content/"
+	"BuildOutput" "../output/"
+
+	// Leave empty to set the build live yourself in Steamworks (SteamPipe > Builds).
+	// You can't set the default branch live from a script, but you can set a beta branch, e.g. "beta".
+	"SetLive" ""
+
+	"Depots"
+	{
+		// Windows: the contents of win-unpacked/
+		"1234561"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "windows/*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+			"FileExclusion" "*.pdb"
+		}
+
+		// macOS: Stranded.app (unzip Stranded-1.0.0-universal-mac.zip)
+		"1234562"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "macos/*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+
+		// Linux: the contents of linux-unpacked/
+		"1234563"
+		{
+			"FileMapping"
+			{
+				"LocalPath" "linux/*"
+				"DepotPath" "."
+				"recursive" "1"
+			}
+		}
+	}
+}

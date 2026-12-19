@@ -2,7 +2,7 @@
 
 A storm tears your floatplane apart over the South Pacific and you go down in the lagoon of Ashfall Island, a remote volcano. Armed smugglers from the Red Tide crew have already stripped the wreck. Survive, take back the seven missing parts, refuel, repair the plane and fly out past the reef.
 
-The game runs in any desktop browser with WebGL 2. It's built with Three.js. The models were made or prepared in Blender, and they include photo-scanned rocks, props and weapons from Poly Haven. The original models are also exported as FBX for Unreal Engine 5.
+The game runs in any desktop browser with WebGL 2, and as a desktop app for Windows, macOS and Linux (see [Desktop, Steam and Epic](#desktop-steam-and-epic)). It's built with Three.js. The models were made or prepared in Blender, and they include photo-scanned rocks, props and weapons from Poly Haven. The original models are also exported as FBX for Unreal Engine 5.
 
 ## Play
 
@@ -14,7 +14,7 @@ npm run serve
 
 Then open http://localhost:8080 in Chrome, Edge or Firefox. Use a mouse and keyboard and turn the sound on.
 
-**Performance:** Settings → Graphics has quality presets (Low to Ultra) plus separate switches for shadows, ambient occlusion, volumetric clouds and render scale. Settings → Display has a frame-rate limit (30 to 240 FPS, or the display's rate) and an FPS counter. If the frame rate drops, lower Render scale first: it's the biggest single saving.
+**Performance:** Settings → Graphics has quality presets (Low to Ultra) plus separate switches for shadows, ambient occlusion, volumetric clouds and render scale. Settings → Display has a frame-rate limit (30 to 240 FPS, or the display's rate) and an FPS counter. A browser never draws faster than the display. The desktop app can, with VSync off. If the frame rate drops, lower Render scale first: it's the biggest single saving.
 
 | Action | Keys |
 | --- | --- |
@@ -78,11 +78,25 @@ npm install
 npm run build
 ```
 
-`npm run build` bundles the game into `dist/index.html` and copies every model and texture under `web/assets/` to `dist/assets/`, with a manifest the loader reads. `dist/stranded.html` is the same game as page content for hosting.
+`npm run build` bundles the game into `dist/index.html` and copies every model and texture under `web/assets/` to `dist/assets/`, with a manifest the loader reads. `dist/stranded.html` is the same game as page content for hosting. It also writes `dist-desktop/`, the files the desktop app packages.
 
 To regenerate the models, install Blender's Python module (Python 3.13, `pip install bpy==5.3.0`) and run `npm run assets`. It writes the GLBs to `web/assets/` and the FBX files to `unreal_export/`. Preview renders are in `blender/renders/`.
 
 `node tools/flightsim.mjs` runs a headless check of the flight model.
+
+## Desktop, Steam and Epic
+
+`desktop/` wraps the game in Electron for Windows, macOS and Linux. The desktop app:
+- runs offline and saves to files (Steam Cloud can sync them)
+- has Fullscreen and VSync options, and an uncapped frame rate with VSync off
+- adds Quit to desktop
+- unlocks seven Steam achievements
+
+GitHub builds all three platforms: **Actions → Desktop builds → Run workflow**.
+
+- [desktop/README.md](desktop/README.md): build, run and sign
+- [desktop/STEAM.md](desktop/STEAM.md): Steam step by step (depots, launch options, achievements, Steam Cloud, upload)
+- [desktop/EPIC.md](desktop/EPIC.md): Epic Games Store step by step
 
 ## Unreal Engine
 

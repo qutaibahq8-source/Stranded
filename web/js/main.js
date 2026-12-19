@@ -30,14 +30,18 @@ import { Plane, PLANE_HOME } from './plane.js';
 import { Cutscene, WAKE } from './cutscene.js';
 const _underEd = new THREE.Color();
 import { clamp, damp } from './util/noise.js';
+import { desktopStore, installDesktop } from './desktop.js';
 
 const SETTINGS_KEY = 'stranded.settings.v1';
 const SAVE_KEY = 'stranded.save.v1';
 const BOOT_KEY = 'stranded.boot';
+// The desktop build keeps settings and saves in files (Steam Cloud can sync
+// them); the browser keeps them in localStorage.
+const deskStore = desktopStore();
 const store = {
-  get(k) { try { return globalThis.localStorage?.getItem(k) ?? null; } catch { return null; } },
-  set(k, v) { try { globalThis.localStorage?.setItem(k, v); return true; } catch { return false; } },
-  del(k) { try { globalThis.localStorage?.removeItem(k); } catch { /* ignore */ } },
+  get(k) { if (deskStore) return deskStore.get(k); try { return globalThis.localStorage?.getItem(k) ?? null; } catch { return null; } },
+  set(k, v) { if (deskStore) return deskStore.set(k, v); try { globalThis.localStorage?.setItem(k, v); return true; } catch { return false; } },
+  del(k) { if (deskStore) return deskStore.del(k); try { globalThis.localStorage?.removeItem(k); } catch { /* ignore */ } },
   sget(k) { try { return globalThis.sessionStorage?.getItem(k) ?? null; } catch { return null; } },
   sset(k, v) { try { globalThis.sessionStorage?.setItem(k, v); return true; } catch { return false; } },
   sdel(k) { try { globalThis.sessionStorage?.removeItem(k); } catch { /* ignore */ } },
@@ -57,6 +61,7 @@ const G = {
   respawnPoint: null, debugNoDrain: false, worldDirty: false, discovered: new Set(),
 };
 globalThis.__STRANDED = G; // handy for debugging from the console
+installDesktop(G); // achievements, quit/restart (desktop build only)
 
 // ---------------------------------------------------------------- DOM
 const canvas = document.getElementById('game');
@@ -631,10 +636,16 @@ function updateWorld(dt) {
 let lastDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  // optional frame-rate cap (a small tolerance keeps a 60 cap on a 60 Hz display from dropping to 30)
+  // Optional frame-rate cap. A small tolerance keeps a 60 cap on a 60 Hz
+  // display from dropping to 30; stepping lastDraw by whole intervals keeps
+  // the average on target when frames are not tied to the display (desktop
+  // build with VSync off).
   const cap = G.settings.maxFps | 0;
-  if (cap > 0 && now - lastDraw < 1000 / cap - 1.5) return;
-  lastDraw = now;
+  if (cap > 0) {
+    const iv = 1000 / cap;
+    if (now - lastDraw < iv - Math.min(1.5, iv * 0.08)) return;
+    lastDraw = Math.min(now, Math.max(lastDraw + iv, now - iv));
+  } else lastDraw = now;
   const dt = Math.min(G.maxDt || 0.05, Math.max(0.0001, (now - last) / 1000)); // maxDt is raised only by automated tests on slow software renderers
   last = now;
   fpsAcc += dt; fpsN++;

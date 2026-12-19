@@ -1,0 +1,135 @@
+{
+  "name": "stranded-desktop",
+  "productName": "Stranded",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stranded - a survival game on a volcanic island. Desktop build for Windows, macOS and Linux.",
+  "author": "The Stranded developers",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "build-game": "npm --prefix .. run build",
+    "start": "electron .",
+    "dist": "npm run build-game && electron-builder --publish never",
+    "dist:win": "npm run build-game && electron-builder --win --publish never",
+    "dist:mac": "npm run build-game && electron-builder --mac --publish never",
+    "dist:linux": "npm run build-game && electron-builder --linux --publish never",
+    "pack": "electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "optionalDependencies": {
+    "steamworks.js": "0.4.0"
+  },
+  "build": {
+    "appId": "com.stranded.game",
+    "productName": "Stranded",
+    "copyright": "Copyright \u00a9 2026 The Stranded developers",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.png",
+      "node_modules/steamworks.js/**/*"
+    ],
+    "asarUnpack": [
+      "node_modules/steamworks.js/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-desktop",
+        "to": "game",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true,
+      "files": [
+        "!node_modules/steamworks.js/dist/{osx,linux64}/**",
+        "!node_modules/steamworks.js/dist/win64/*.lib"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Stranded"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "icon": "build/icon.png",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "x64ArchFiles": "**/node_modules/steamworks.js/**",
+      "files": [
+        "!node_modules/steamworks.js/dist/{win64,linux64}/**"
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "executableName": "stranded",
+      "syncDesktopName": true,
+      "files": [
+        "!node_modules/steamworks.js/dist/{osx,win64}/**"
+      ]
+    },
+    "publish": null
+  },
+  "desktopName": "stranded.desktop"
+}

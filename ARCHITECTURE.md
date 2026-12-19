@@ -17,8 +17,12 @@ stranded/
     ui/ui.js                All DOM UI: menus, settings, HUD, inventory, map, subtitles
     ui/ui.css               UI styles (imported as text by esbuild)
     ui/icons.js             Inline SVG item & HUD icons
+    desktop.js              Desktop-only hooks (file saves, achievements, quit); no-op in a browser
     ...                     world/, player, ai, plane, cutscene, fx, etc.
-  tools/build.mjs           Bundles everything into dist/index.html (standalone) and dist/stranded.html (artifact)
+  web/fonts/                UI fonts (OFL) for the offline desktop build
+  tools/build.mjs           Bundles everything into dist/ (browser), dist-artifact/ and dist-desktop/
+  desktop/                  Electron shell (main.js, preload.js), electron-builder config, Steam/Epic guides
+  .github/workflows/        desktop.yml builds Windows, macOS and Linux packages
 ```
 
 Run: `npm run assets` (Blender) then `npm run build`. Blender runs headless through the `bpy` module: use Python 3.13 with `pip install bpy==5.3.0`.

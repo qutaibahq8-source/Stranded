@@ -4,6 +4,7 @@
 // =====================================================================
 import css from './ui.css';
 import { icon, itemIcon, itemCategory, CATEGORY_LABEL, PATHS } from './icons.js';
+import { DESK, DESK_BOOT } from '../desktop.js';
 
 const VERSION = 'v1.0.0';
 const BUILD = 'BUILD 2026.12';
@@ -78,7 +79,13 @@ function settingsSchema(D) {
     display: [
       { key: 'fov', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => v + '°', help: 'Wider shows more of the island at once. Narrower feels more cinematic and magnifies distant targets.' },
       { key: 'brightness', label: 'Brightness', type: 'range', min: 0.6, max: 1.6, step: 0.05, fmt: (v) => v.toFixed(2) + '×', help: 'Scene exposure. Raise it if moonless nights are too dark on your display.' },
-      { key: 'maxFps', label: 'Frame rate limit', type: 'seg', options: [[0, 'Display'], [30, '30'], [60, '60'], [120, '120'], [144, '144'], [240, '240']], help: 'Caps how many frames are drawn each second. "Display" matches your monitor\'s refresh rate. A browser never draws faster than the display; the desktop build can go higher.' },
+      ...(DESK ? [
+        { key: 'deskFullscreen', label: 'Fullscreen', type: 'toggle', desk: 'fullscreen', help: 'Fills the whole screen. F11 or Alt+Enter also switches between fullscreen and a window.' },
+        { key: 'deskVsync', label: 'VSync', type: 'toggle', desk: 'vsync', help: 'Waits for your monitor before showing each frame, which stops tearing. Turn it off to let the frame rate go past your monitor\'s refresh rate, up to the frame rate limit below. Takes effect after a restart.' },
+      ] : []),
+      DESK && DESK_BOOT && DESK_BOOT.vsync === false
+        ? { key: 'maxFps', label: 'Frame rate limit', type: 'seg', options: [[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120'], [144, '144'], [240, '240'], [360, '360']], help: 'Caps how many frames are drawn each second. VSync is off, so "Unlimited" draws as fast as your graphics card can. A cap a little above your monitor\'s refresh rate keeps the card cooler and quieter.' }
+        : { key: 'maxFps', label: 'Frame rate limit', type: 'seg', options: [[0, 'Display'], [30, '30'], [60, '60'], [120, '120'], [144, '144'], [240, '240']], help: DESK ? 'Caps how many frames are drawn each second. "Display" matches your monitor\'s refresh rate. To go past it, turn VSync off and restart.' : 'Caps how many frames are drawn each second. "Display" matches your monitor\'s refresh rate. A browser never draws faster than the display; the desktop build can go higher.' },
       { key: 'showFps', label: 'Show FPS', type: 'toggle', help: 'Shows frames per second and frame time in the top-left corner.' },
     ],
     audio: [
@@ -335,6 +342,7 @@ export function createUI({ root, bus, settings, data } = {}) {
       <button class="menu-item" data-act="settings">Settings</button>
       <button class="menu-item" data-act="controls">Controls</button>
       <button class="menu-item" data-act="quit">Quit to title</button>
+      ${DESK ? '<button class="menu-item" data-act="quit-desktop">Quit to desktop</button>' : ''}
     </nav>
     <div class="ps-saved">Game saved</div>
   </div>
@@ -451,6 +459,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     const items = [];
     if (hasSave) items.push(['continue', 'Continue', 'Resume from your last save']);
     items.push(['new', 'New game', 'Choose a difficulty'], ['settings', 'Settings'], ['controls', 'Controls'], ['credits', 'Credits']);
+    if (DESK) items.push(['quit-desktop', 'Quit to desktop']);
     titleMenu.innerHTML = items.map(([a, l, n]) => `<button class="menu-item" data-act="${a}">${esc(l)}${n ? `<span class="mi-note">${esc(n)}</span>` : ''}</button>`).join('');
     setActive(titleMenu, 0);
   }
@@ -575,6 +584,16 @@ export function createUI({ root, bus, settings, data } = {}) {
         confirmDialog({ title: 'Quit to title?', text: 'Progress since your last save will be lost. Installed plane parts are kept.', ok: 'Quit', cancel: 'Keep playing' })
           .then((ok) => { if (ok) { snd('ui_click'); emit('ui:quitToTitle'); } else { snd('ui_back'); focusMenu('pause'); } });
         break;
+      case 'quit-desktop': {
+        snd('ui_click');
+        const from = screen;
+        const inGame = from === 'pause';
+        confirmDialog(inGame
+          ? { title: 'Quit to desktop?', text: 'Your game is saved before Stranded closes.', ok: 'Save and quit', cancel: 'Keep playing' }
+          : { title: 'Quit Stranded?', text: 'The island will be here when you get back.', ok: 'Quit', cancel: 'Stay' })
+          .then((ok) => { if (ok) { snd('ui_click'); emit('ui:desktopQuit'); } else { snd('ui_back'); focusMenu(inGame ? 'pause' : 'title'); } });
+        break;
+      }
       case 'respawn': snd('ui_click'); emit('ui:respawn'); break;
       case 'reset':
         snd('ui_click');
@@ -603,7 +622,12 @@ export function createUI({ root, bus, settings, data } = {}) {
     const card = e.target.closest('.diff-card');
     if (card) { selectDiff(card.dataset.diff); if (e.detail >= 2) act('begin'); return; }
     const tg = e.target.closest('.tgl[data-key]');
-    if (tg) { snd('ui_click'); setSetting(tg.dataset.key, !S[tg.dataset.key]); return; }
+    if (tg) {
+      snd('ui_click');
+      const it = findSchema(tg.dataset.key);
+      if (it?.desk) deskToggle(it); else setSetting(tg.dataset.key, !S[tg.dataset.key]);
+      return;
+    }
     const segBtn = e.target.closest('.seg button');
     if (segBtn && !segBtn.disabled) {
       const key = segBtn.closest('[data-key]')?.dataset.key;
@@ -757,6 +781,22 @@ export function createUI({ root, bus, settings, data } = {}) {
     for (const tab of Object.values(SCHEMA)) for (const it of tab) if (it.key === key) return it;
     return null;
   }
+  // Desktop-only options live in the shell's config, not in the game settings.
+  function deskValue(it) {
+    try { return !!DESK.config()?.[it.desk]; } catch { return false; }
+  }
+  async function deskToggle(it) {
+    const next = !deskValue(it);
+    if (it.desk === 'fullscreen') { await DESK.setFullscreen(next); syncControls(); return; }
+    if (it.desk === 'vsync') {
+      await DESK.setVsync(next);
+      syncControls();
+      if (next === DESK_BOOT?.vsync) return; // back to what is running now
+      const ok = await confirmDialog({ title: 'Restart to apply VSync?', text: `VSync ${next ? 'on' : 'off'} takes effect when Stranded restarts. A game in progress is saved first.`, ok: 'Restart now', cancel: 'Later' });
+      if (ok) { snd('ui_click'); emit('ui:desktopRestart'); }
+      else { snd('ui_back'); later(() => $(`#set-${it.key}`)?.focus({ preventScroll: true }), 30); }
+    }
+  }
   function renderSettings() {
     $$('.set-tab').forEach((t) => { const on = t.dataset.tab === setTab; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', on); });
     const rows = SCHEMA[setTab] || [];
@@ -780,7 +820,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     for (const row of $$('.set-row', setList)) {
       const it = findSchema(row.dataset.key);
       if (!it) continue;
-      const v = S[it.key];
+      const v = it.desk ? deskValue(it) : S[it.key];
       if (it.type === 'range') {
         const inp = $('input', row), out = $('output', row);
         if (document.activeElement !== inp || +inp.value !== +v) inp.value = v;
