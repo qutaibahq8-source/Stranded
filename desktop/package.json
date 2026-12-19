@@ -104,7 +104,9 @@
       "x64ArchFiles": "**/node_modules/steamworks.js/**",
       "files": [
         "!node_modules/steamworks.js/dist/{win64,linux64}/**"
-      ]
+      ],
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "linux": {
       "target": [
