@@ -60,8 +60,13 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # Secrets that aren't set arrive as empty strings; electron-builder
+          # would treat an empty CSC_LINK as a certificate path, so drop them.
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then unset "$v"; fi
+          done
           EXTRA=""
-          if [ -z "$CSC_LINK" ]; then
+          if [ -z "${CSC_LINK:-}" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY=false
             if [ "${{ matrix.name }}" = "macOS" ]; then EXTRA="-c.mac.identity=-"; fi
           fi
