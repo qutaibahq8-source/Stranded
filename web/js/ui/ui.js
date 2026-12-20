@@ -1535,7 +1535,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   }
   function fitMap() {
     const ws = mapModel.worldSize || 2400;
-    const islandSpan = Math.min(ws, 1750);
+    const islandSpan = Math.min(ws, 2000); // coast to coast, motu included
     view.scale = Math.min(mapW, mapH) / islandSpan;
     view.min = Math.min(mapW, mapH) / ws * 0.9;
     view.max = view.scale * 9;

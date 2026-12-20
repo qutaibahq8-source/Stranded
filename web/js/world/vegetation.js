@@ -1,7 +1,8 @@
 // Instanced vegetation + harvestable resource nodes + GPU grass.
 import * as THREE from 'three';
 import { bakeAssetParts, hasAsset } from '../assets.js';
-import { heightAt, normalAt, POOL, AIRSTRIP, LAVA } from './heightfield.js';
+import { heightAt, normalAt, POOL, AIRSTRIP, LAVA, GRID, LAND_EXTENT, regionAt, MOTU } from './heightfield.js';
+import { plantationPalms, mangroveTrees, CLEARINGS } from './regions.js';
 import { mulberry32, Simplex2, smoothstep } from '../util/noise.js';
 import { POIS, WORLD } from '../data.js';
 import { patchVegMaterial, vegDepthMaterial, vegUniforms, dedupeTextures } from './vegmaterial.js';
@@ -45,7 +46,7 @@ export class Vegetation {
     const rand = mulberry32(2024);
     const D = this.density;
     const exclusions = POIS.map((p) => ({ x: p.x, z: p.z, r: p.radius * (p.id === 'crash_lagoon' ? 0.35 : 0.7) }));
-    exclusions.push({ x: POOL.x, z: POOL.z, r: POOL.r + 3 }, { x: LAVA.x, z: LAVA.z, r: 80 });
+    exclusions.push({ x: POOL.x, z: POOL.z, r: POOL.r + 3 }, { x: LAVA.x, z: LAVA.z, r: 80 }, ...CLEARINGS);
     const excluded = (x, z) => {
       for (const e of exclusions) if ((x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r) return true;
       // airstrip
@@ -55,7 +56,11 @@ export class Vegetation {
       return false;
     };
     const jungle = (x, z) => this.noise.fbm(x * 0.006, z * 0.006, 3) * 0.5 + 0.5;
-    const R = WORLD.islandRadius + 80;
+    const R = LAND_EXTENT + 10;
+    // the new land has its own planting: palm rows on the estate, mangroves on the mud
+    const special = (x, z, h) => { const g = regionAt(x, z); return g.plantation > 0.5 && h > 3.5 && h < 24 ? 'estate' : g.mangroves > 0.45 && h < 2.6 ? 'mud' : null; };
+    // ~30% more land than the original island: plant proportionally more
+    const AF = 1.3;
     const scatter = (kind, count, accept, scaleRange, opts = {}) => {
       let placed = 0, tries = 0;
       while (placed < count && tries < count * 30) {
@@ -97,14 +102,37 @@ export class Vegetation {
         const tall = h < 25 ? 0.55 : 0.35;
         return { variant: r() < tall ? Math.max(iTall, 0) : Math.max(iMed, 0) };
       };
-      scatter('palm', Math.round(900 * D), (x, z, h, r) => h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z)), [0.82, 1.1], { minH: 1.3, maxH: 70, lean: 0.16, maxSlope: 0.25, pick });
+      scatter('palm', Math.round(900 * AF * D), (x, z, h, r) => !special(x, z, h) && (h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z))), [0.82, 1.1], { minH: 1.3, maxH: 70, lean: 0.16, maxSlope: 0.25, pick });
+      // the copra estate: palms in rows, all the same age, a few leaning after the cyclone
+      onProgress?.(0.2, 'Planting the estate');
+      const iRow = [Math.max(iTall, 0), Math.max(iMed, 0)];
+      for (const p of plantationPalms()) {
+        if (D < 1 && rand() > 0.55 + D * 0.45) continue;
+        this.addInstance('palm', p.x, p.h - 0.15, p.z, p.rot, p.s * 1.02, Math.cos(p.leanDir) * p.lean, Math.sin(p.leanDir) * p.lean, rand, iRow[p.s > 0.97 ? 0 : 1]);
+      }
+      // Motu Iti: a dozen wind-bent palms on the islet, clear of the airmen's camp, leaning off the trades
+      const mr = mulberry32(905), RM = Math.max(MOTU.rx, MOTU.rz);
+      for (let k = 0, n = 0; k < 600 && n < 14; k++) {
+        const x = MOTU.x + (mr() - 0.5) * 2 * RM, z = MOTU.z + (mr() - 0.5) * 2 * RM, h = heightAt(x, z);
+        if (h < 1.0 || Math.hypot(x - MOTU.x, z - MOTU.z - 3) < 13) continue;
+        const out = Math.atan2(x - MOTU.x, z - MOTU.z);
+        if (iLean >= 0 && mr() < 0.6) this.addInstance('palm', x, h - 0.15, z, out + (mr() - 0.5) * 0.6, 0.85 + mr() * 0.3, 0, 0, rand, iLean);
+        else this.addInstance('palm', x, h - 0.15, z, mr() * 6.28, 0.85 + mr() * 0.3, Math.sin(out) * 0.1, Math.cos(out) * 0.1, rand, Math.max(iMed, 0));
+        n++;
+      }
     } else {
       scatter('palm', Math.round(900 * D), (x, z, h, r) => h < 30 ? r() < 0.9 : r() < 0.18 * (1 - jungle(x, z)), [0.85, 1.25], { minH: 1.3, maxH: 70, lean: 0.32, maxSlope: 0.25 });
     }
     await tick();
     onProgress?.(0.3, 'Growing the jungle');
     // veg/tree_tropical_a (~12 m tiered almond) / _b (~12 m buttressed dome) are real scale
-    scatter('tree', Math.round(1100 * D), (x, z, h, r) => h > 6 && r() < smoothstep(0.35, 0.65, jungle(x, z)) * (1 - smoothstep(90, 130, h)), kinds.tree.veg ? [0.8, 1.2] : [0.8, 1.3], { minH: 6, maxH: 130, maxSlope: 0.32 });
+    scatter('tree', Math.round(1100 * AF * D), (x, z, h, r) => h > 6 && !special(x, z, h) && r() < smoothstep(0.35, 0.65, jungle(x, z)) * (1 - smoothstep(90, 130, h)), kinds.tree.veg ? [0.8, 1.2] : [0.8, 1.3], { minH: 6, maxH: 130, maxSlope: 0.32 });
+    // mangroves: small trees raised on prop roots over the mud (the roots are drawn by the stilt-root mesh)
+    if (kinds.tree.veg) for (const t of mangroveTrees()) {
+      if (D < 1 && rand() > 0.6 + D * 0.4) continue;
+      this.addInstance('tree', t.x, Math.max(t.h, 0.1) + 1.1 * t.s / 0.5, t.z, t.rot, t.s, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.08, rand);
+      t.planted = true;
+    }
     await tick();
     onProgress?.(0.5, 'Undergrowth');
     if (kinds.bush.veg) {
@@ -113,15 +141,15 @@ export class Vegetation {
       const cum = []; let acc = 0;
       for (const n of kinds.bush.names) { acc += w[n] ?? 0.25; cum.push(acc); }
       const pick = (x, z, h, r) => { const t = r() * acc; let i = 0; while (i < cum.length - 1 && t > cum[i]) i++; return { variant: i }; };
-      scatter('bush', Math.round(1700 * D), (x, z, h, r) => r() < 0.4 + 0.6 * jungle(x, z), [0.72, 1.15], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1, pick });
+      scatter('bush', Math.round(1700 * AF * D), (x, z, h, r) => r() < (special(x, z, h) === 'estate' ? 0.12 : 0.4 + 0.6 * jungle(x, z)), [0.72, 1.15], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1, pick });
     } else {
       scatter('bush', Math.round(1700 * D), (x, z, h, r) => r() < 0.4 + 0.6 * jungle(x, z), [0.7, 1.4], { minH: 3, maxH: 140, maxSlope: 0.4, sink: 0.1 });
     }
-    scatter('berry', Math.round(260 * D + 40), (x, z, h, r) => r() < 0.6, [0.8, 1.2], { minH: 5, maxH: 100, maxSlope: 0.35, sink: 0.1 });
-    scatter('fern', Math.round(2300 * D), (x, z, h, r) => r() < jungle(x, z) * 1.2, kinds.fern.veg ? [0.8, 1.7] : [0.7, 1.5], { minH: 4, maxH: 120, maxSlope: 0.45, sink: 0.05 });
+    scatter('berry', Math.round(260 * AF * D + 40), (x, z, h, r) => r() < 0.6, [0.8, 1.2], { minH: 5, maxH: 100, maxSlope: 0.35, sink: 0.1 });
+    scatter('fern', Math.round(2300 * AF * D), (x, z, h, r) => r() < jungle(x, z) * (special(x, z, h) === 'estate' ? 0.25 : 1.2), kinds.fern.veg ? [0.8, 1.7] : [0.7, 1.5], { minH: 4, maxH: 120, maxSlope: 0.45, sink: 0.05 });
     await tick();
     onProgress?.(0.7, 'Placing rocks');
-    scatter('rock', Math.round(380 * D + 60), (x, z, h, r) => r() < 0.6, [0.7, 2.4], { minH: 0.4, maxH: 240, maxSlope: 0.7, sink: 0.4 });
+    scatter('rock', Math.round(380 * AF * D + 60), (x, z, h, r) => r() < 0.6, [0.7, 2.4], { minH: 0.4, maxH: 240, maxSlope: 0.7, sink: 0.4 });
     // rocks in the lagoon shallows and around the crater
     scatter('rock', 60, (x, z, h) => true, [0.5, 1.6], { minH: -2.5, maxH: 0.3, maxSlope: 0.5, sink: 0.3 });
     await tick();
@@ -431,7 +459,7 @@ export class Vegetation {
     this.grassUniforms = {
       uTime: this.windUniforms.uTime, uWind: this.windUniforms.uWind,
       uCenter: { value: new THREE.Vector2() }, uArea: { value: AREA },
-      uHeight: { value: null }, uMask: { value: null }, uHalf: { value: 800 },
+      uHeight: { value: null }, uMask: { value: null }, uHalf: { value: GRID.half },
       uDensity: { value: 1 },
     };
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, envMapIntensity: 0.55 });
@@ -473,7 +501,7 @@ export class Vegetation {
     this.grassUniforms = {
       uTime: this.windUniforms.uTime, uWind: this.windUniforms.uWind, uWindDir: this.windUniforms.uWindDir,
       uCenter: { value: new THREE.Vector2() }, uArea: { value: AREA },
-      uHeight: { value: null }, uMask: { value: null }, uHalf: { value: 800 },
+      uHeight: { value: null }, uMask: { value: null }, uHalf: { value: GRID.half },
       uDensity: { value: 1 },
     };
     const group = new THREE.Group(); group.name = 'grass';

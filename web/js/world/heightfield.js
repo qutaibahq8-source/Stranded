@@ -24,9 +24,32 @@ const PADS = [
   { x: 270, z: -432, r: 15, h: 40, f: 22 },   // Lighthouse Point
   { x: 448, z: 60, r: 34, h: 1.7, f: 22 },    // Smugglers' Cove camp (beach flat)
   { x: -228, z: 252, r: 10, h: null, f: 16 }, // rudder site: smooth only
+  { x: 562, z: 338, r: 20, h: 10.2, f: 20 },  // Old Copra Estate: the manager's house and yard
+  { x: 598, z: -266, r: 24, h: 63.5, f: 22 }, // Radio Ridge: the relay station
 ];
 
-function coastRadius(theta) {
+// New land: peninsulas grown into the gaps between the original places. a = bearing from the island
+// centre (atan2(z, x)), w = angular half-width (rad), amp = metres of new land at the tip.
+export const LOBES = [
+  { id: 'plantation', a: 0.50, w: 0.27, amp: 310 }, // SE: a low coastal plain, the old copra plantation
+  { id: 'ridge', a: -0.42, w: 0.28, amp: 300 },     // NE: a basalt headland, the radio station
+  { id: 'mangroves', a: 2.64, w: 0.24, amp: 295 },  // SW: mangrove flats and a stranded trawler
+];
+// flat-topped (super-gaussian) profile: broad peninsulas with bays between them, not spikes
+const lobeW = (theta, L) => { const t = angDist(theta, L.a) / L.w, t2 = t * t; return Math.exp(-t2 * t2); };
+function lobeAmp(theta) {
+  const c = Math.cos(theta), s = Math.sin(theta);
+  let a = 0;
+  for (const L of LOBES) {
+    const w = lobeW(theta, L);
+    if (w < 1e-4) continue;
+    a += L.amp * w * (1 + 0.16 * N2.noise(c * 3.5 + L.a * 3, s * 3.5) + 0.06 * N3.noise(c * 12, s * 12 - L.a));
+  }
+  return a;
+}
+
+// Original coastline (before the peninsulas). The new-land masks fade in beyond it.
+function baseCoast(theta) {
   const c = Math.cos(theta), s = Math.sin(theta);
   let R = WORLD.islandRadius
     + 46 * N1.noise(c * 1.2 + 3, s * 1.2 - 7)
@@ -38,12 +61,29 @@ function coastRadius(theta) {
   R += 10 * gauss(angDist(theta, -1.0), 0.22);   // NE headland (lighthouse)
   return R;
 }
+export function coastRadius(theta) { return baseCoast(theta) + lobeAmp(theta); }
 
-// Cliffiness of the coast (0 = beach, 1 = sea cliff). North coast is cliffs.
+// Barrier reef crest radius: it stands off the new land about as far as it did off the old coast.
+export function reefRadius(theta) {
+  return WORLD.reefRadius + 14 * N1.noise(Math.cos(theta) * 4, Math.sin(theta) * 4) + 0.8 * lobeAmp(theta);
+}
+
+// Motu: a sand islet on the reef east of the plantation, reached along a wading sandbar.
+export const MOTU = (() => {
+  const a = 0.33, r = WORLD.reefRadius + 14 * N1.noise(Math.cos(a) * 4, Math.sin(a) * 4) + 0.8 * lobeAmp(a) + 6;
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, rx: 30, rz: 74, rot: a, top: 2.6 };
+})();
+export const SANDBAR = (() => {
+  const a = 0.43, r = coastRadius(a) - 12;
+  return { ax: Math.cos(a) * r, az: Math.sin(a) * r, bx: MOTU.x - 18, bz: MOTU.z - 4, halfWidth: 12 };
+})();
+
+// Cliffiness of the coast (0 = beach, 1 = sea cliff). North coast is cliffs, and the radio ridge headland.
 function cliffAt(theta) {
   const north = gauss(angDist(theta, -1.55), 0.85);
   const west = 0.35 * gauss(angDist(theta, 3.0), 0.25);
-  return clamp(north + west, 0, 1);
+  const ridge = 0.95 * lobeW(theta, { a: LOBES[1].a, w: LOBES[1].w * 1.12 });
+  return clamp(Math.max(north, ridge) + west, 0, 1);
 }
 
 // Old lava flows: raised tongues with steep fronts (angle from the peak, half-width, length from the peak, height).
@@ -94,6 +134,24 @@ function distToSegment(px, pz, ax, az, bx, bz) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 
+// How much (x, z) belongs to each new peninsula (0 on the original island).
+export function regionAt(x, z) {
+  const theta = Math.atan2(z, x), r = Math.sqrt(x * x + z * z);
+  const R0 = baseCoast(theta);
+  const outer = smoothstep(R0 - 90, R0 + 40, r);
+  return { plantation: lobeW(theta, LOBES[0]) * outer, ridge: lobeW(theta, LOBES[1]) * outer, mangroves: lobeW(theta, LOBES[2]) * outer };
+}
+// Largest coast radius anywhere (for placement bounds).
+export const LAND_EXTENT = (() => { let m = 0; for (let i = 0; i < 720; i++) m = Math.max(m, coastRadius(-Math.PI + i * TAU / 720) + 20); return Math.ceil(Math.max(m, Math.hypot(MOTU.x, MOTU.z) + MOTU.rz)); })();
+
+// Tidal creeks through the mangrove flats: zero crossings of warped noise (1 in a channel).
+function mangroveCreek(x, z) {
+  const wx = x + 30 * N1.noise(x * 0.006, z * 0.006), wz = z + 30 * N2.noise(x * 0.006 + 5, z * 0.006);
+  const a = 1 - smoothstep(0.03, 0.085, Math.abs(N3.noise(wx * 0.011, wz * 0.011)));
+  const b = 1 - smoothstep(0.02, 0.06, Math.abs(N1.noise(wx * 0.024 + 11, wz * 0.024)));
+  return Math.max(a, b * 0.85);
+}
+
 // Core height function (meters). Expensive-ish: use the cached grid at runtime.
 export function heightAnalytic(x, z) {
   const r = Math.sqrt(x * x + z * z);
@@ -102,55 +160,105 @@ export function heightAnalytic(x, z) {
   const R = coastRadius(theta) + cliffCoastOffset(theta, cliff);
   const d = r / R;                       // 1 at the coastline
 
+  const landT = smoothstep(1.015, 0.985, d);
+  // new-land masks: 0 on the original island, 1 out on a peninsula
+  const R0 = baseCoast(theta);
+  const outer = smoothstep(R0 - 90, R0 + 40, r);
+  const wPlant = lobeW(theta, LOBES[0]) * outer, wRidge = lobeW(theta, LOBES[1]) * outer, wMang = lobeW(theta, LOBES[2]) * outer;
+
   // ---------- land ----------
-  const inland = clamp((1 - d) * R, 0, 2000);      // meters from coast
-  const beachW = lerp(38, 4, cliff);
-  const beach = Math.min(inland, beachW) * lerp(0.045, 2.2, cliff);
-  const hillMask = smoothstep(beachW * 0.6, beachW + 70, inland);
-  const hills = hillMask * (20 + 26 * N1.fbm(x * 0.0042, z * 0.0042, 5) + 10 * N2.fbm(x * 0.011 + 9, z * 0.011, 3));
-  // cliff height varies along the coast; the variation fades inland so it can't streak toward the centre
-  const cliffH = 22 + (13 * N2.noise(Math.cos(theta) * 3.1 - 6, Math.sin(theta) * 3.1 + 1) + 5 * N3.noise(Math.cos(theta) * 11, Math.sin(theta) * 11)) * (1 - smoothstep(60, 200, inland));
-  const plateau = cliff * smoothstep(beachW * 0.2, beachW * 1.6, inland) * cliffH;
+  let land = 0, hillMask = 0;
+  if (landT > 0) {
+    const inland = clamp((1 - d) * R, 0, 2000);      // meters from coast
+    const beachW = lerp(38, 4, cliff);
+    const beach = Math.min(inland, beachW) * lerp(0.045, 2.2, cliff);
+    hillMask = smoothstep(beachW * 0.6, beachW + 70, inland);
+    let hills = hillMask * (20 + 26 * N1.fbm(x * 0.0042, z * 0.0042, 5) + 10 * N2.fbm(x * 0.011 + 9, z * 0.011, 3));
+    // plantation: a low coastal plain of old reef limestone, gently rolling
+    if (wPlant > 0.001) {
+      const plain = smoothstep(beachW * 0.5, beachW + 110, inland) * (6.5 + 4 * N1.fbm(x * 0.007 + 4, z * 0.007, 3) + 1.4 * N2.noise(x * 0.03, z * 0.03));
+      hills = lerp(hills, plain, wPlant);
+    }
+    // radio ridge: a flat-topped basalt mesa behind the headland cliffs
+    if (wRidge > 0.001) {
+      const mesa = smoothstep(beachW * 0.4, beachW + 60, inland) * (30 + 7 * N1.fbm(x * 0.006 - 3, z * 0.006, 3));
+      hills = lerp(hills, mesa, wRidge);
+    }
+    // cliff height varies along the coast; the variation fades inland so it can't streak toward the centre
+    const cliffH = 22 + (13 * N2.noise(Math.cos(theta) * 3.1 - 6, Math.sin(theta) * 3.1 + 1) + 5 * N3.noise(Math.cos(theta) * 11, Math.sin(theta) * 11)) * (1 - smoothstep(60, 200, inland));
+    const plateau = cliff * smoothstep(beachW * 0.2, beachW * 1.6, inland) * cliffH;
 
-  // volcano cone: a stratovolcano with lumpy flanks, radial erosion gullies and two old lava tongues
-  const px = x - WORLD.peak.x, pz = z - WORLD.peak.z;
-  const dp = Math.sqrt(px * px + pz * pz);
-  const aP = Math.atan2(pz, px);
-  const coneT = 1 - smoothstep(0, 430, dp);
-  const lump = 1 + 0.07 * N1.noise(Math.cos(aP) * 1.4 + 5, Math.sin(aP) * 1.4 - 2) + 0.03 * N2.noise(Math.cos(aP) * 4, Math.sin(aP) * 4);
-  let cone = WORLD.peak.height * Math.pow(coneT, 1.85) * (1 + (lump - 1) * smoothstep(60, 180, dp));
-  cone -= volcanoGullies(x, z, dp, aP) * coneT;
-  for (const f of FLOWS) {
-    const lat = angDist(aP, f.a) * dp;                                   // metres sideways from the flow axis
-    const w = f.w * (1 + 0.35 * N1.noise(dp * 0.015, f.a * 7));
-    const along = smoothstep(WORLD.peak.craterRadius + 15, WORLD.peak.craterRadius + 70, dp) * (1 - smoothstep(f.len - 22, f.len, dp + 10 * N2.noise(lat * 0.05, f.a)));
-    cone += f.h * Math.exp(-(lat * lat) / (w * w)) * along;
+    // volcano cone: a stratovolcano with lumpy flanks, radial erosion gullies and two old lava tongues
+    const px = x - WORLD.peak.x, pz = z - WORLD.peak.z;
+    const dp = Math.sqrt(px * px + pz * pz);
+    let cone = 0;
+    if (dp < 440) {
+      const aP = Math.atan2(pz, px);
+      const coneT = 1 - smoothstep(0, 430, dp);
+      const lump = 1 + 0.07 * N1.noise(Math.cos(aP) * 1.4 + 5, Math.sin(aP) * 1.4 - 2) + 0.03 * N2.noise(Math.cos(aP) * 4, Math.sin(aP) * 4);
+      cone = WORLD.peak.height * Math.pow(coneT, 1.85) * (1 + (lump - 1) * smoothstep(60, 180, dp));
+      cone -= volcanoGullies(x, z, dp, aP) * coneT;
+      for (const f of FLOWS) {
+        const lat = angDist(aP, f.a) * dp;                                   // metres sideways from the flow axis
+        const w = f.w * (1 + 0.35 * N1.noise(dp * 0.015, f.a * 7));
+        const along = smoothstep(WORLD.peak.craterRadius + 15, WORLD.peak.craterRadius + 70, dp) * (1 - smoothstep(f.len - 22, f.len, dp + 10 * N2.noise(lat * 0.05, f.a)));
+        cone += f.h * Math.exp(-(lat * lat) / (w * w)) * along;
+      }
+      // crater
+      const rim = WORLD.peak.craterRadius;
+      const craterDepth = 56;
+      cone -= craterDepth * (1 - smoothstep(rim * 0.45, rim * 1.05, dp));
+      cone += 6 * gauss(dp - rim, 10); // raised rim lip
+    }
+
+    land = beach + Math.max(hills + plateau, 0) * 1.0 + cone * smoothstep(0, 60, inland + 30);
+    // gentle micro relief
+    land += 1.2 * N2.noise(x * 0.05, z * 0.05) * hillMask;
+    // mangrove flats: barely above the tide, cut by a web of tidal creeks
+    if (wMang > 0.001) {
+      const flat = 0.45 + 0.5 * N2.fbm(x * 0.02 + 7, z * 0.02, 3) + 0.25 * N3.noise(x * 0.09, z * 0.09);
+      const creek = mangroveCreek(x, z);
+      const rise = smoothstep(0, 90, inland) * 0.6;
+      land = lerp(land, lerp(flat + rise, -1.05, creek), wMang * smoothstep(0, 14, inland));
+    }
   }
-  // crater
-  const rim = WORLD.peak.craterRadius;
-  const craterDepth = 56;
-  cone -= craterDepth * (1 - smoothstep(rim * 0.45, rim * 1.05, dp));
-  cone += 6 * gauss(dp - rim, 10); // raised rim lip
-
-  let land = beach + Math.max(hills + plateau, 0) * 1.0 + cone * smoothstep(0, 60, inland + 30);
-  // gentle micro relief
-  land += 1.2 * N2.noise(x * 0.05, z * 0.05) * hillMask;
 
   // ---------- sea floor ----------
   const outside = Math.max(0, r - R);
-  const lagoon = -0.25 - 3.4 * smoothstep(0, 95, outside) + 0.9 * N2.fbm(x * 0.012, z * 0.012, 3);
-  const reefR = WORLD.reefRadius + 14 * N1.noise(Math.cos(theta) * 4, Math.sin(theta) * 4);
+  let lagoon = -0.25 - 3.4 * smoothstep(0, 95, outside) + 0.9 * N2.fbm(x * 0.012, z * 0.012, 3);
+  // mud flats run out a long way from the mangroves
+  if (wMang > 0.001) lagoon = lerp(lagoon, -0.3 - 1.6 * smoothstep(10, 140, outside) + 0.5 * N2.fbm(x * 0.03, z * 0.03, 2), wMang);
+  const reefR = reefRadius(theta);
   const reefGap = gauss(angDist(theta, REEF_PASS.angle), REEF_PASS.width);
   const reefCrest = -0.35 - 3.2 * reefGap + 0.25 * N3.noise(x * 0.06, z * 0.06);
   const reefW = 22;
   const reefMask = gauss(r - reefR, reefW);
   let sea = lerp(lagoon, Math.max(lagoon, reefCrest), reefMask);
   const beyond = smoothstep(reefR + 10, reefR + 120, r);
-  sea = lerp(sea, -55 - 25 * smoothstep(900, 1400, r), beyond);
+  sea = lerp(sea, -55 - 25 * smoothstep(950, 1450, r), beyond);
   // cliffs plunge straight into deeper water
   sea -= cliff * 3.5 * (1 - smoothstep(0, 40, outside)) * (1 - beyond);
+  // the sandbar out to the motu: a wading path, with sand showing in places
+  {
+    const ds = distToSegment(x, z, SANDBAR.ax, SANDBAR.az, SANDBAR.bx, SANDBAR.bz);
+    if (ds < SANDBAR.halfWidth * 3) {
+      const crest = -0.5 + 0.42 * N1.noise(x * 0.035, z * 0.035) + 0.18 * N3.noise(x * 0.12, z * 0.12);
+      sea = Math.max(sea, lerp(sea, crest, Math.exp(-(ds * ds) / (SANDBAR.halfWidth * SANDBAR.halfWidth))));
+    }
+  }
+  // the motu itself: a low coral-sand islet with a shallow apron
+  {
+    const dx = x - MOTU.x, dz = z - MOTU.z;
+    const c = Math.cos(MOTU.rot), s = Math.sin(MOTU.rot);
+    const u = (dx * c + dz * s) / MOTU.rx, v = (-dx * s + dz * c) / MOTU.rz;
+    const e = Math.sqrt(u * u + v * v) * (1 + 0.12 * N2.noise(x * 0.03, z * 0.03));
+    if (e < 2.6) {
+      const isle = MOTU.top * (1 - smoothstep(0.15, 1.0, e)) + 0.4 * N1.noise(x * 0.05, z * 0.05) - 0.9 * smoothstep(0.9, 2.4, e) - 0.2;
+      sea = Math.max(sea, lerp(sea, isle, 1 - smoothstep(1.6, 2.6, e)));
+    }
+  }
 
-  let h = lerp(sea, land, smoothstep(1.015, 0.985, d));
+  let h = lerp(sea, land, landT);
   // fallen blocks and talus at the foot of the cliffs
   if (cliff > 0.2 && outside < 45 && outside > 0) {
     const talus = gauss(outside - 9, 11) * (1.2 + 2.4 * Math.max(0, N1.noise(x * 0.09, z * 0.09))) + 1.6 * Math.max(0, N3.noise(x * 0.23, z * 0.23) - 0.25);
@@ -222,7 +330,7 @@ export function heightAnalytic(x, z) {
 }
 
 // ---- cached grid -------------------------------------------------------
-export const GRID = { half: 800, step: 2.5 };
+export const GRID = { half: 1120, step: 2.5 }; // (2 * half / step) must be a multiple of the 64-cell terrain chunk
 GRID.n = Math.round((GRID.half * 2) / GRID.step) + 1; // samples per side
 
 let grid = null;
@@ -320,6 +428,12 @@ export function biomeAt(x, z, h, slope) {
   // crater floor: black basalt
   const tBasalt = 1 - smoothstep(20, 50, dp);
   r = lerp(r, 0.10, tBasalt); g = lerp(g, 0.09, tBasalt); b = lerp(b, 0.09, tBasalt);
+  // mangrove mud: dark, wet silt under the roots
+  const reg = regionAt(x, z);
+  if (reg.mangroves > 0.01 && h > -1.2) {
+    const m = reg.mangroves * (1 - smoothstep(2.0, 4.0, h)) * (0.8 + 0.2 * n);
+    r = lerp(r, 0.26, m); g = lerp(g, 0.23, m); b = lerp(b, 0.17, m); rough = lerp(rough, 0.55, m);
+  }
   // packed dirt at camps and the airstrip
   const dirt = dirtAt(x, z);
   if (dirt > 0) { r = lerp(r, 0.43, dirt); g = lerp(g, 0.35, dirt); b = lerp(b, 0.25, dirt); }
@@ -337,7 +451,11 @@ export function ctrlAt(x, z, h) {
   const dp = Math.hypot(x - WORLD.peak.x, z - WORLD.peak.z);
   const scoria = (1 - smoothstep(40, 130, dp)) * smoothstep(140, 195, h) * (0.4 + 0.6 * nf) + (1 - smoothstep(18, 40, dp)) * 0.6;
   const coral = smoothstep(0.5, 0.78, N1.noise(x * 0.05, z * 0.05) * 0.5 + 0.5) * smoothstep(-5.5, -0.8, h) * (h < -0.5 ? 1 : 0);
-  return [dirt, jungle, Math.min(1, scoria), coral];
+  // new land: open grass under the plantation palms, silt in the mangroves (no coral on the mud flats)
+  const reg = regionAt(x, z);
+  const mud = reg.mangroves * (1 - smoothstep(1.8, 3.5, h)) * smoothstep(-1.6, -0.4, h);
+  // alpha: coral under water; above it the channel is free, so it carries the mangrove mud (wet, dark silt)
+  return [Math.max(dirt, mud * 0.85), jungle * (1 - 0.85 * reg.plantation), Math.min(1, scoria), h < -0.5 ? coral * (1 - reg.mangroves) : mud];
 }
 
 function dirtAt(x, z) {

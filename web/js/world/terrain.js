@@ -1,6 +1,6 @@
 // Terrain mesh: chunked LOD heightfield with biome vertex colors, detail noise and lagoon caustics.
 import * as THREE from 'three';
-import { GRID, buildGrid, getGrid, biomeAt, ctrlAt, heightAt, POOL, isFreshWater } from './heightfield.js';
+import { GRID, buildGrid, getGrid, biomeAt, ctrlAt, heightAt, POOL, isFreshWater, reefRadius, regionAt } from './heightfield.js';
 import { fetchBitmap } from '../assets.js';
 import { makeNoiseTexture } from '../util/textures.js';
 
@@ -64,13 +64,17 @@ export class Terrain {
     for (let cj = 0; cj < chunks; cj++) {
       for (let ci = 0; ci < chunks; ci++) {
         const lod = new THREE.LOD();
-        const levels = [1, 2, 4];
-        const dists = [0, 240, 560];
+        // open-ocean chunks far below the surface only ever need the coarsest level
+        let top = -Infinity;
+        for (let y = cj * CHUNK; y <= (cj + 1) * CHUNK; y += 4) for (let x = ci * CHUNK; x <= (ci + 1) * CHUNK; x += 4) top = Math.max(top, grid[y * n + x]);
+        const deep = top < -24;
+        const levels = deep ? [4] : [1, 2, 4];
+        const dists = deep ? [0] : [0, 240, 560];
         levels.forEach((step, li) => {
           const geo = this.chunkGeometry(ci * CHUNK, cj * CHUNK, step, grid, nrm, col, rough);
           const mesh = new THREE.Mesh(geo, this.material);
           mesh.receiveShadow = true;
-          mesh.castShadow = li === 0;
+          mesh.castShadow = li === 0 && !deep;
           mesh.matrixAutoUpdate = false;
           lod.addLevel(mesh, dists[li]);
         });
@@ -310,6 +314,16 @@ export class Terrain {
             tRough = R0 * bw.x + R1 * bw.y + R2 * bw.z;
             vec3 dn = D0 * bw.x + D1 * bw.y + D2 * bw.z;
 
+            // mangrove mud (control alpha above the waterline): smooth dark silt, glossy where it holds water,
+            // drying paler and cracked toward the high-tide line; the gravel and sand detail is drowned out
+            float mudK = ctrl.a * smoothstep(-0.7, -0.15, h);
+            float puddle = smoothstep(0.52, 0.7, nS + (nM - 0.5) * 0.3) * (1.0 - smoothstep(0.4, 1.4, h));
+            float dryM = smoothstep(1.3, 2.4, h + (nS - 0.5) * 0.6);
+            vec3 mudC = mix(vec3(0.06, 0.041, 0.025), vec3(0.13, 0.1, 0.068), dryM) * (0.85 + 0.3 * nS) * (0.9 + 0.2 * kNT);
+            albedo = mix(albedo, mudC * mix(1.0, 0.6, puddle), mudK * 0.92);
+            tRough = mix(tRough, mix(mix(0.55, 0.85, dryM), 0.08, puddle), mudK);
+            dn *= 1.0 - mudK * mix(0.75, 0.3, dryM);
+
             // large-scale variation and distance tint toward the biome colour (hides tiling far away)
             float dist = length(cameraPosition - wp);
             albedo *= 0.8 + 0.4 * nM;
@@ -340,15 +354,21 @@ export class Terrain {
     return mat;
   }
 
-  // Height texture (R16F) over the grid extent, used by water (depth color/foam) and grass.
+  // Height texture (RG16F) over the grid extent, used by water (depth color/foam) and grass:
+  // r = terrain height, g = metres outside the barrier reef crest (negative inside the lagoon).
   makeHeightTexture(grid) {
-    const S = 512, n = GRID.n;
-    const data = new Uint16Array(S * S);
+    const S = 768;
+    // r = height, g = metres outside the reef crest, b = sheltered brackish water (the mangroves: no surf, tea-coloured)
+    const data = new Uint16Array(S * S * 4), one = THREE.DataUtils.toHalfFloat(1);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const x = -GRID.half + (i + 0.5) / S * GRID.half * 2, z = -GRID.half + (j + 0.5) / S * GRID.half * 2;
-      data[j * S + i] = THREE.DataUtils.toHalfFloat(heightAt(x, z));
+      const k = (j * S + i) * 4;
+      data[k] = THREE.DataUtils.toHalfFloat(heightAt(x, z));
+      data[k + 1] = THREE.DataUtils.toHalfFloat(Math.max(-400, Math.min(400, Math.hypot(x, z) - reefRadius(Math.atan2(z, x)))));
+      data[k + 2] = THREE.DataUtils.toHalfFloat(regionAt(x, z).mangroves);
+      data[k + 3] = one;
     }
-    const tex = new THREE.DataTexture(data, S, S, THREE.RedFormat, THREE.HalfFloatType);
+    const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.HalfFloatType);
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.needsUpdate = true;
@@ -357,7 +377,7 @@ export class Terrain {
 
   // Where grass may grow (R8 0..255).
   makeGrassMask(grid) {
-    const S = 512;
+    const S = 768;
     const data = new Uint8Array(S * S);
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const x = -GRID.half + (i + 0.5) / S * GRID.half * 2, z = -GRID.half + (j + 0.5) / S * GRID.half * 2;
@@ -376,7 +396,7 @@ export class Terrain {
 
   // Top-down chart image for the map screen (hillshaded, water by depth).
   makeMapCanvas(grid) {
-    const S = 640;
+    const S = 896;
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const ctx = c.getContext('2d');

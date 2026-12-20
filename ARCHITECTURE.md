@@ -30,6 +30,15 @@ stranded/
 
 Run: `npm run assets` (Blender) then `npm run build`. Blender runs headless through the `bpy` module: use Python 3.13 with `pip install bpy==5.3.0`.
 
+## World layout (`web/js/world/`)
+
+- `heightfield.js`: the analytic island (no three.js; it also runs in Node). The coast is the original outline plus three peninsula lobes (`LOBES`: plantation SE, ridge NE, mangroves SW). `coastRadius`, `reefRadius` (follows the coast), `regionAt(x, z)` (0..1 weights per lobe), `LAND_EXTENT`, `MOTU` and `SANDBAR`. `GRID.half` is 1120 m.
+- `regions.js`: planting plans shared by vegetation and buildings: `CLEARINGS` (no plants), `plantationPalms()` (estate rows) and `mangroveTrees()` (cached; the vegetation pass sets `planted` on the trees it drew, so their prop roots match).
+- `materials.js`: procedural tileable surfaces (rust, painted steel, tin, weatherboard, timber, concrete, thatch, weave, navy paint) with albedo, normal and roughness maps. `surface(kind, opts)` returns a material; `boxMetres()` gives box UVs in metres.
+- `outposts.js`: builds the new places from code (`Outposts`, created by `Structures.build()`): the estate, Radio Ridge, the Stilt Village, mangrove roots, the trawler, Motu Iti and the Catalina. Each building is merged per material (`bake`) and added to collision. `update()` blinks the mast beacon.
+- The terrain height texture is RGBA half float: r = height, g = metres outside the reef crest, b = sheltered mangrove water (no surf, brown water). The terrain control map's alpha is coral under water and mangrove mud above it.
+- New points of interest are in `data.js` `POIS` with a `region`. Discovering every one emits `poi:discovered` with `count === total`, which unlocks `ACH_EXPLORER` on desktop.
+
 ## Conventions
 
 - Meters. Three.js world: +X east, -Z north, +Y up. Sea level y = 0.

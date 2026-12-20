@@ -66,7 +66,12 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Photoreal palms, jungle trees and ground cover with distance impostors, plus photo-scanned rocks and cliffs.
   - Animated smugglers, and first-person arms holding scanned weapons.
 - **Story:** title screen, difficulty choice, an opening cutscene (storm, lightning strike, Mayday, crash) and an ending flight.
-- **Island:** a 1.6 km map with beaches, jungle, a waterfall gorge, cliffs, a lighthouse, a bunker, a fuel depot, the smugglers' cove and an active caldera.
+- **Island:** a 2.2 km map with beaches, jungle, a waterfall gorge, cliffs, a lighthouse, a bunker, a fuel depot, the smugglers' cove and an active caldera, plus three peninsulas to explore:
+  - **Old Copra Estate** (south-east): an abandoned coconut plantation with rows of palms, the manager's bungalow, copra drying sheds, a water tower and an old truck. A Red Tide patrol shelters there.
+  - **Radio Ridge** (north-east): a basalt mesa above sea cliffs with the gang's radio station, a 44 m guyed mast with a blinking beacon, a dish, a generator and a sniper tower.
+  - **The mangroves** (south-west): tidal mud, creeks and prop-rooted mangrove trees, the deserted **Stilt Village** on its boardwalks and the trawler **Kaimana Maru** stuck in the silt.
+  - **Motu Iti**: a palm islet on the reef, reached by wading across a sandbar, with a castaways' camp and a 1943 Catalina flying boat sunk in the shallows.
+  - Every new place has stores to search and a note that tells part of its story.
 - **Systems:**
   - Day/night cycle and changing weather.
   - Survival stats: health, hunger, thirst and stamina.
@@ -99,7 +104,7 @@ To regenerate the models, install Blender's Python module (Python 3.13, `pip ins
 - runs offline and saves to files (Steam Cloud can sync them)
 - has Fullscreen and VSync options, and an uncapped frame rate with VSync off
 - adds Quit to desktop
-- unlocks seven achievements on Steam and on the Epic Games Store (through the Epic Online Services SDK, which you add yourself: see the Epic guide)
+- unlocks eight achievements on Steam and on the Epic Games Store (through the Epic Online Services SDK, which you add yourself: see the Epic guide)
 
 GitHub builds all three platforms: **Actions → Desktop builds → Run workflow**.
 

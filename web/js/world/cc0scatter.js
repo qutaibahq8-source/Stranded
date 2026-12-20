@@ -8,14 +8,15 @@
 // Usage (main.js):  const rocks = new CC0Scatter(scene, collision); await rocks.build(onProgress); rocks.update(camera) per frame.
 import * as THREE from 'three';
 import { getAssetSource, hasAsset, fetchBytes } from '../assets.js';
-import { heightAt, normalAt, POOL, FALLS, LAVA, AIRSTRIP } from './heightfield.js';
+import { heightAt, normalAt, POOL, FALLS, LAVA, AIRSTRIP, LAND_EXTENT, coastRadius, regionAt } from './heightfield.js';
+import { CLEARINGS } from './regions.js';
 import { mulberry32, Simplex2, smoothstep, clamp } from '../util/noise.js';
-import { POIS, WORLD } from '../data.js';
+import { POIS } from '../data.js';
 
 const SLOPE45 = 1 - Math.SQRT1_2; // slopeAt() value of a 45 deg slope (0.293)
 // target mean albedo (sRGB 0..1) for rock scans: matches the terrain's basalt/rock splat layers
 const ROCK_TARGET = [0.36, 0.315, 0.28];
-const CLIFF_MAX = 650;      // cliff pieces at density 1
+const CLIFF_MAX = 820;      // cliff pieces at density 1 (the radio ridge headland added ~25% more cliff coast)
 const CLIFF_TIER_H = 14;    // walls taller than this get stacked tiers of scans
 const LOD_NEAR = { cliff: 75, rock: 50, small: 30, deadwood: 40 }; // lod1 keeps ~22% of the triangles and reads the same beyond these
 const LOD_MID = { cliff: 360 };   // cliffs switch to their ~6% lod2 beyond this
@@ -214,6 +215,7 @@ export class CC0Scatter {
       if (r > 0 && (x - p.x) ** 2 + (z - p.z) ** 2 < (r + pad) ** 2) return true;
     }
     if (Math.hypot(x - LAVA.x, z - LAVA.z) < LAVA.r + 10 + pad) return true;
+    for (const c of CLEARINGS) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + pad) ** 2) return true;
     if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r - 1 - (forCliff ? 0 : -3) + pad * 0.3) return true;
     // the waterfall sheet itself
     if (Math.abs(z - FALLS.z) < FALLS.width * 0.5 + 3 + pad * 0.5 && x > FALLS.x - 8 && x < FALLS.x + 10) return true;
@@ -258,7 +260,7 @@ export class CC0Scatter {
 
   // ------------------------------------------------------------------ 1. cliffs on steep terrain
   placeCliffs(rand) {
-    const R = WORLD.islandRadius + 90;
+    const R = LAND_EXTENT + 30;
     const cands = [];
     const step = 7;
     for (let z = -R; z <= R; z += step) for (let x = -R; x <= R; x += step) {
@@ -269,7 +271,7 @@ export class CC0Scatter {
       const slope = 1 - n.y;
       if (slope < SLOPE45 * 0.92) continue;
       // shoreline and the falls gorge first, inland/volcano walls get what is left of the budget
-      const coast = Math.hypot(px, pz) > WORLD.islandRadius * 0.72 && h < 45;
+      const coast = Math.hypot(px, pz) > coastRadius(Math.atan2(pz, px)) - 150 && h < 70;
       const gorge = Math.hypot(px - FALLS.x, pz - FALLS.z) < 110;
       if (!coast && !gorge && rand() > 0.45) continue;
       cands.push({ x: px, z: pz, h, slope, nx: n.x, nz: n.z, w: slope + rand() * 0.15 + (coast ? 0.35 : 0) + (gorge ? 0.5 : 0), inland: !coast && !gorge });
@@ -430,8 +432,8 @@ export class CC0Scatter {
 
   // ------------------------------------------------------------------ 2. boulders on slopes and hills
   placeBoulders(rand) {
-    const R = WORLD.islandRadius + 20;
-    const want = Math.round(420 * this.density);
+    const R = LAND_EXTENT;
+    const want = Math.round(420 * 1.3 * this.density);
     let placed = 0, tries = 0;
     while (placed < want && tries < want * 40) {
       tries++;
@@ -464,16 +466,17 @@ export class CC0Scatter {
 
   // ------------------------------------------------------------------ 3. beaches & shallows
   placeShore(rand) {
-    const want = Math.round(150 * this.density);
+    const want = Math.round(150 * 1.35 * this.density);
     let placed = 0, tries = 0;
     while (placed < want && tries < want * 60) {
       tries++;
       const a = rand() * Math.PI * 2;
-      const r = WORLD.islandRadius - 80 + rand() * 200;
+      const r = coastRadius(a) - 80 + rand() * 200;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = heightAt(x, z);
       if (h < -1.6 || h > 3.2) continue;
       if (1 - normalAt(x, z).y > 0.3) continue;
+      if (regionAt(x, z).mangroves > 0.4) continue; // no surf boulders on the mud flats
       if (this.excluded(x, z, 3)) continue;
       const nz = this.noise.noise(x * 0.02, z * 0.02) * 0.5 + 0.5;
       if (rand() > 0.25 + nz * 0.75) continue;
@@ -491,11 +494,11 @@ export class CC0Scatter {
     }
     // driftwood above the waterline
     let logs = 0; tries = 0;
-    const wantLogs = Math.round(90 * this.density);
+    const wantLogs = Math.round(90 * 1.35 * this.density);
     while (logs < wantLogs && tries < wantLogs * 60) {
       tries++;
       const a = rand() * Math.PI * 2;
-      const r = WORLD.islandRadius - 60 + rand() * 120;
+      const r = coastRadius(a) - 60 + rand() * 120;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const h = heightAt(x, z);
       if (h < 0.5 || h > 3.0 || 1 - normalAt(x, z).y > 0.15 || this.excluded(x, z, 2)) continue;
@@ -524,8 +527,8 @@ export class CC0Scatter {
 
   // ------------------------------------------------------------------ 4. jungle deadwood
   placeDeadwood(rand) {
-    const R = WORLD.islandRadius;
-    const want = Math.round(130 * this.density);
+    const R = LAND_EXTENT;
+    const want = Math.round(130 * 1.3 * this.density);
     let placed = 0, tries = 0;
     while (placed < want && tries < want * 50) {
       tries++;

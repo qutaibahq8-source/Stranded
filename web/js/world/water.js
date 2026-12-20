@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { makeWaterNormalTexture, makeNoiseTexture } from '../util/textures.js';
 import { GRID, POOL, FALLS, LAVA } from './heightfield.js';
-import { WORLD } from '../data.js';
 import { ATMO_GLSL } from './atmosphere.js';
 
 const WAVES = [ // dirX, dirZ, wavelength, steepness(Q), amplitude
@@ -21,6 +20,18 @@ const COMMON = /* glsl */`
     vec2 uv = (xz + uHalf) / (2.0 * uHalf);
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -80.0;
     return texture2D(uHeight, uv).r;
+  }
+  // metres outside the barrier reef crest (negative in the lagoon); the reef follows the coast
+  float reefD(vec2 xz) {
+    vec2 uv = (xz + uHalf) / (2.0 * uHalf);
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 400.0;
+    return texture2D(uHeight, uv).g;
+  }
+  // 0..1: sheltered brackish water among the mangroves (no surf, stained by tannin and silt)
+  float calmW(vec2 xz) {
+    vec2 uv = (xz + uHalf) / (2.0 * uHalf);
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+    return texture2D(uHeight, uv).b;
   }
   void gerstner(vec4 w, float amp, vec2 p, inout vec3 disp, inout vec3 tangent, inout vec3 binormal) {
     float k = 6.28318 / w.z;
@@ -57,7 +68,6 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
     uRefr: { value: null }, uRefrDepth: { value: null }, uRefrOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
     uClouds: { value: null }, uCloudsOn: { value: 0 },
     uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uViewProj: { value: new THREE.Matrix4() },
-    uReefR: { value: WORLD.reefRadius },
     uFresh: { value: fresh ? 1 : 0 },
     uRain: { value: 0 },
     uImpact: { value: new THREE.Vector3(0, 0, 0) }, // x, z, radius of churned water under a waterfall
@@ -91,7 +101,7 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
       uniform sampler2D uClouds; uniform float uCloudsOn;
       uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform mat4 uViewProj;
       uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uSkyE; uniform float uSunFactor;
-      uniform float uReefR; uniform float uFresh; uniform float uRain; uniform vec3 uImpact;
+      uniform float uFresh; uniform float uRain; uniform vec3 uImpact;
       varying vec3 vWPos; varying vec3 vNrm; varying float vDepth; varying float vCrest;
 
       vec3 scenePos(vec2 uv, out float z) {
@@ -118,11 +128,15 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
 
         // ---- inherent optical properties (1/m): absorption a, backscatter bb, total scatter b.
         // Clear tropical ocean outside the reef; the lagoon carries fine coral sediment (milkier, greener).
-        float lagoon = (1.0 - smoothstep(-25.0, 25.0, length(vWPos.xz) - uReefR)) * (1.0 - uFresh);
+        float rD = reefD(vWPos.xz);
+        float lagoon = (1.0 - smoothstep(-25.0, 25.0, rD)) * (1.0 - uFresh);
         vec3 a = mix(vec3(0.46, 0.068, 0.028), vec3(0.47, 0.085, 0.06), lagoon);
         vec3 bb = mix(vec3(0.0022, 0.0030, 0.0042), vec3(0.008, 0.010, 0.011), lagoon);
         float b = mix(0.05, 0.16, lagoon);
         a = mix(a, vec3(0.38, 0.11, 0.12), uFresh); bb = mix(bb, vec3(0.006, 0.007, 0.006), uFresh); b = mix(b, 0.3, uFresh);
+        float calm = calmW(vWPos.xz) * (1.0 - uFresh);
+        // mangrove creeks: tannin absorbs the blue, suspended silt scatters a khaki brown
+        a = mix(a, vec3(0.6, 0.55, 0.9), calm); bb = mix(bb, vec3(0.03, 0.026, 0.016), calm); b = mix(b, 0.9, calm);
         bb *= 1.0 + uStorm * 4.0; b *= 1.0 + uStorm * 3.0;
         vec3 Kd = a + bb;
 
@@ -179,10 +193,9 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
         // ---- foam: shoreline wash, reef surf, storm whitecaps (lit like a rough white surface)
         float fn = texture2D(uFoam, uv * 0.08 + vec2(uTime * 0.01)).r * 0.6 + texture2D(uFoam, uv * 0.31 - vec2(uTime * 0.02)).g * 0.4;
         float sd = min(hDepth, floorD);
-        float shore = (1.0 - smoothstep(0.0, 0.5, sd)) * (0.5 + 0.5 * sin(sd * 14.0 - uTime * 1.6 + fn * 4.0));
-        float r = length(vWPos.xz);
-        float reef = (1.0 - smoothstep(0.2, 1.6, hDepth)) * (1.0 - smoothstep(18.0, 40.0, abs(r - uReefR)));
-        reef *= 0.45 + 0.55 * sin(r * 0.21 - uTime * 1.3 + fn * 3.0);
+        float shore = (1.0 - smoothstep(0.0, 0.5, sd)) * (0.5 + 0.5 * sin(sd * 14.0 - uTime * 1.6 + fn * 4.0)) * (1.0 - 0.92 * calm);
+        float reef = (1.0 - smoothstep(0.2, 1.6, hDepth)) * (1.0 - smoothstep(18.0, 40.0, abs(rD)));
+        reef *= 0.45 + 0.55 * sin(rD * 0.21 - uTime * 1.3 + fn * 3.0);
         float caps = uStorm * smoothstep(0.62, 1.0, vCrest + fn * 0.3) * (1.0 - smoothstep(140.0, 460.0, dist));
         float foam = clamp(max(max(shore, reef * (1.0 - uFresh)), caps) * smoothstep(0.35, 0.7, fn + 0.25), 0.0, 1.0);
         if (uImpact.z > 0.0) {

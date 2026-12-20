@@ -3,9 +3,10 @@
 // heightfield, so positions are authored in world XZ and dropped to the ground here.
 import * as THREE from 'three';
 import { cloneAsset } from '../assets.js';
-import { heightAt, slopeAt, inPool, POOL, FALLS, LAVA } from './heightfield.js';
+import { heightAt, slopeAt, inPool, POOL, FALLS, LAVA, coastRadius } from './heightfield.js';
 import { POIS, SMUGGLER_GANG } from '../data.js';
 import { mulberry32 } from '../util/noise.js';
+import { Outposts } from './outposts.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const poi = (id) => POIS.find((p) => p.id === id);
@@ -173,6 +174,9 @@ export class Structures {
     this.lighthouse();
     this.caldera();
     this.cove();
+    // the far reaches: copra estate, radio ridge, stilt village, wrecks, the motu
+    this.outposts = new Outposts(this);
+    this.outposts.build();
     this.scatterLoot();
     this.wildlife();
     void G;
@@ -490,16 +494,16 @@ export class Structures {
     const G = this.G, r = mulberry32(2024);
     const nearCamp = (x, z) => this.campCenters.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 20);
     let boars = 0, tries = 0;
-    while (boars < 12 && tries++ < 600) {
-      const a = r() * Math.PI * 2, d = 110 + r() * 380;
+    while (boars < 16 && tries++ < 900) {
+      const a = r() * Math.PI * 2, d = 110 + r() * (coastRadius(a) - 150);
       const x = Math.cos(a) * d, z = -60 + Math.sin(a) * d;
       const h = heightAt(x, z);
       if (h < 6 || h > 170 || slopeAt(x, z) > 0.25 || nearCamp(x, z)) continue;
       G.ai.spawnAnimal('boar', V(x, h, z)); boars++;
     }
     let crabs = 0; tries = 0;
-    while (crabs < 16 && tries++ < 1200) {
-      const a = r() * Math.PI * 2, d = 380 + r() * 200;
+    while (crabs < 22 && tries++ < 1600) {
+      const a = r() * Math.PI * 2, d = coastRadius(a) - 140 + r() * 200;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       const h = heightAt(x, z);
       if (h < 0.25 || h > 2.4 || slopeAt(x, z) > 0.1 || nearCamp(x, z)) continue;
@@ -523,5 +527,6 @@ export class Structures {
         a.obj.rotation.set(0, Math.sin(time * 0.2) * 0.3, Math.PI / 2 - (1 - Math.min(1, wind)) * 0.9 + Math.sin(time * 3) * 0.05);
       }
     }
+    this.outposts?.update(dt, time);
   }
 }

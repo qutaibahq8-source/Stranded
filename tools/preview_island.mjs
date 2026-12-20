@@ -1,11 +1,11 @@
 // Renders a top-down hillshaded preview of the island heightfield to PNG (for design iteration).
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { heightAnalytic, biomeAt, POOL, FALLS, LAVA } from '../web/js/world/heightfield.js';
+import { heightAnalytic, biomeAt, POOL, FALLS, LAVA, GRID, MOTU, SANDBAR } from '../web/js/world/heightfield.js';
 import { POIS, WORLD } from '../web/js/data.js';
 
 const out = process.argv[2] || 'island.png';
-const S = 800, half = 800;
+const half = GRID.half, S = +(process.argv[3] || 1120);
 const px = new Uint8Array(S * S * 3);
 const H = new Float32Array(S * S);
 for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -27,6 +27,7 @@ for (let j = 1; j < S - 1; j++) for (let i = 1; i < S - 1; i++) {
 const mark = (x, z, col, rad = 4) => { const ci = Math.round((x + half) / cell), cj = Math.round((z + half) / cell);
   for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) { if (di * di + dj * dj > rad * rad) continue; const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= S || j >= S) continue; const k = (j * S + i) * 3; px[k] = col[0]; px[k + 1] = col[1]; px[k + 2] = col[2]; } };
 for (const p of POIS) { mark(p.x, p.z, [255, 40, 40]); console.log(p.id.padEnd(16), 'h=', heightAnalytic(p.x, p.z).toFixed(1)); }
+mark(MOTU.x, MOTU.z, [255, 0, 255], 3); mark(SANDBAR.ax, SANDBAR.az, [255, 0, 255], 2);
 mark(POOL.x, POOL.z, [0, 120, 255], 3); mark(FALLS.x, FALLS.z, [0, 255, 255], 2); mark(LAVA.x, LAVA.z, [255, 140, 0], 3);
 console.log('pool center h', heightAnalytic(POOL.x, POOL.z).toFixed(1), 'falls top', heightAnalytic(FALLS.x + 4, FALLS.z).toFixed(1), 'falls base', heightAnalytic(FALLS.x - 4, FALLS.z).toFixed(1));
 console.log('lava h', heightAnalytic(LAVA.x, LAVA.z).toFixed(1), 'peak rim', heightAnalytic(WORLD.peak.x + WORLD.peak.craterRadius, WORLD.peak.z).toFixed(1));

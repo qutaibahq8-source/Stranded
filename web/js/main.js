@@ -8,7 +8,7 @@ import { ITEMS, POIS, PLANE_PARTS, OBJECTIVES, WORLD, DEFAULT_SETTINGS, QUALITY_
 import { createUI } from './ui/ui.js';
 import { AudioEngine } from './audio.js';
 import { loadAssets, setMaxAnisotropy } from './assets.js';
-import { heightAt, normalAt, waterLevelAt, surfaceAt, LAVA } from './world/heightfield.js';
+import { heightAt, normalAt, waterLevelAt, surfaceAt, LAVA, GRID } from './world/heightfield.js';
 import { Terrain } from './world/terrain.js';
 import { SkySystem } from './world/sky.js';
 import { VolumetricClouds } from './world/clouds.js';
@@ -570,7 +570,7 @@ function mapModel() {
     else if (!doneParts.has(p.id)) objectivePois.add(p.poi);
   }
   return {
-    image: G.terrain.mapCanvas, worldSize: 1600,
+    image: G.terrain.mapCanvas, worldSize: GRID.half * 2,
     pois: POIS.map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, discovered: G.discovered.has(p.id) || objectivePois.has(p.id), objective: objectivePois.has(p.id), done: G.plane.searched && !objectivePois.has(p.id) && PLANE_PARTS.some((q) => q.poi === p.id) })),
     player: { x: P.pos.x, z: P.pos.z, heading: P.heading() },
     plane: { x: G.plane.pos.x, z: G.plane.pos.z },
@@ -831,6 +831,7 @@ function tickPlaying(dt) {
     if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < p.radius * 0.65) {
       G.discovered.add(p.id); G.stats.discovered = G.discovered.size;
       ui.notify(p.name, 'discovery'); audio.play('objective', { volume: 0.5 });
+      G.bus.emit('poi:discovered', { id: p.id, count: G.discovered.size, total: POIS.length });
     }
   }
   objState.timer -= dt;

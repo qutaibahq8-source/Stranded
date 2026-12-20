@@ -2,7 +2,7 @@
 
 A step-by-step guide, in plain language. You do the account steps on Valve's website. Everything game-side is already built:
 - the desktop app
-- seven Steam achievements
+- eight Steam achievements
 - save files that Steam Cloud can sync
 
 ## What it costs and how long it takes
@@ -62,6 +62,7 @@ Go to **Stats & Achievements → Achievements** and add these. The **API name** 
 | `ACH_ESCAPE` | Wheels Up | Fly off the island. | Ending reached |
 | `ACH_ESCAPE_HARDCORE` | Against All Odds | Escape on Hardcore. | Ending reached on Hardcore |
 | `ACH_PACIFIST` | No Blood on the Sand | Escape without killing a single smuggler. | Ending reached with 0 smugglers killed |
+| `ACH_EXPLORER` | Cartographer | Discover every place on the island. | Last place on the map discovered |
 
 - Each achievement needs two square icons, **256×256** JPG: one in colour (unlocked) and one grey (locked).
 - You can rename or reword any of them. Only the API names are fixed.

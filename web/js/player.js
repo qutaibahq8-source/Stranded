@@ -1,6 +1,6 @@
 // First-person survivor: movement, swimming, vitals, camera feel.
 import * as THREE from 'three';
-import { heightAt, waterLevelAt, surfaceAt, LAVA, isFreshWater } from './world/heightfield.js';
+import { heightAt, waterLevelAt, surfaceAt, LAVA, isFreshWater, GRID } from './world/heightfield.js';
 import { clamp, damp, lerp } from './util/noise.js';
 import { DIFFICULTIES } from './data.js';
 
@@ -171,8 +171,8 @@ export class Player {
       }
     } else { this.lastAirY = this.pos.y; }
     // world bounds (the ocean beyond the reef keeps going, but nobody swims to Tahiti)
-    const r = Math.hypot(this.pos.x, this.pos.z);
-    if (r > 1100) { this.pos.x *= 1100 / r; this.pos.z *= 1100 / r; }
+    const r = Math.hypot(this.pos.x, this.pos.z), rMax = GRID.half + 80;
+    if (r > rMax) { this.pos.x *= rMax / r; this.pos.z *= rMax / r; }
 
     // ---------- vitals ----------
     const hspeed = Math.hypot(this.vel.x, this.vel.z);

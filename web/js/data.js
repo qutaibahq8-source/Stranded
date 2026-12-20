@@ -13,8 +13,8 @@ export const SMUGGLER_GANG = 'Red Tide';
 
 export const WORLD = {
   size: 2400,          // terrain patch side length (m), centered on 0,0
-  islandRadius: 520,   // mean coastline radius
-  reefRadius: 735,     // barrier reef crest radius
+  islandRadius: 520,   // mean radius of the original coastline (the new peninsulas reach ~830 m)
+  reefRadius: 735,     // barrier reef crest radius off the original coast (it stands farther out off the peninsulas)
   exitRadius: 1500,    // fly beyond this (and above exitAltitude) to escape
   exitAltitude: 120,
   peak: { x: 0, z: -60, height: 248, craterRadius: 62 },
@@ -32,6 +32,12 @@ export const POIS = [
   { id: 'lighthouse',     name: 'Lighthouse Point',  x:  270, z: -430, radius: 50,  desc: 'A dead lighthouse on the northern cliffs. Snipers keep watch from the gallery.' },
   { id: 'caldera',        name: 'The Caldera',       x:    0, z:  -60, radius: 70,  desc: 'The volcano is not asleep. Sulfur vents, heat, and a lava pool.' },
   { id: 'smugglers_cove', name: "Smugglers' Cove",   x:  470, z:   60, radius: 85,  desc: 'The Red Tide base. A dock, boats, and your propeller on their workbench.' },
+  // the new land: optional places with supplies, weapons and the island's history
+  { id: 'copra_estate',   name: 'Old Copra Estate',  x:  575, z:  340, radius: 80,  region: 'plantation', desc: 'Rows of planted coconut palms and a manager’s house the jungle is taking back.' },
+  { id: 'radio_ridge',    name: 'Radio Ridge',       x:  600, z: -266, radius: 60,  region: 'ridge', desc: 'A relay mast on the eastern headland. The Red Tide listens to the patrol boats from here.' },
+  { id: 'stilt_village',  name: 'Stilt Village',     x: -602, z:  324, radius: 70,  region: 'mangroves', desc: 'Fishermen’s huts on poles over the mangrove mud, empty since the smugglers came.' },
+  { id: 'trawler_wreck',  name: 'Kaimana Maru',      x: -716, z:  372, radius: 45,  region: 'mangroves', desc: 'A rusting tuna boat driven into the mangroves by a cyclone.' },
+  { id: 'motu_iti',       name: 'Motu Iti',          x:  880, z:  305, radius: 70,  region: 'motu', desc: 'A sand islet on the reef. A wartime flying boat lies in the shallows beside it.' },
 ];
 
 // ---------------------------------------------------------------------
