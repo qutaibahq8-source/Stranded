@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('strandedDesktop', {
   setFullscreen: (on) => ipcRenderer.invoke('desktop:setFullscreen', !!on),
   restart: () => ipcRenderer.invoke('desktop:restart'),
   quit: () => ipcRenderer.invoke('desktop:quit'),
-  achievement: (id) => ipcRenderer.invoke('steam:achievement', str(id)),
+  // Unlocks on every store the game was started from (Steam and/or Epic).
+  achievement: (id) => ipcRenderer.invoke('achievement', str(id)),
   steam: () => ipcRenderer.sendSync('steam:status'),
+  stores: () => ipcRenderer.sendSync('store:status'),
 });

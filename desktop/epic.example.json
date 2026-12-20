@@ -1,0 +1,23 @@
+{
+  "productId": "YOUR_PRODUCT_ID",
+  "sandboxId": "YOUR_LIVE_SANDBOX_ID",
+  "deploymentId": "YOUR_LIVE_DEPLOYMENT_ID",
+  "deployments": {
+    "YOUR_LIVE_SANDBOX_ID": "YOUR_LIVE_DEPLOYMENT_ID",
+    "YOUR_STAGE_SANDBOX_ID": "YOUR_STAGE_DEPLOYMENT_ID",
+    "YOUR_DEV_SANDBOX_ID": "YOUR_DEV_DEPLOYMENT_ID"
+  },
+  "clientId": "YOUR_GAME_CLIENT_ID",
+  "clientSecret": "YOUR_GAME_CLIENT_SECRET",
+  "scopes": ["basic_profile"],
+  "overlay": false,
+  "achievements": {
+    "ACH_FIRST_PART": "ACH_FIRST_PART",
+    "ACH_ALL_PARTS": "ACH_ALL_PARTS",
+    "ACH_CAMPFIRE": "ACH_CAMPFIRE",
+    "ACH_BOSS": "ACH_BOSS",
+    "ACH_ESCAPE": "ACH_ESCAPE",
+    "ACH_ESCAPE_HARDCORE": "ACH_ESCAPE_HARDCORE",
+    "ACH_PACIFIST": "ACH_PACIFIST"
+  }
+}

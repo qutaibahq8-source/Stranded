@@ -4,14 +4,9 @@ A step-by-step guide, in plain language. The Epic Games Store sells Windows and 
 
 ## Read this first: achievements
 
-Epic requires a game that has achievements on another PC store to have them on Epic too. This applies to games added after 9 March 2023.
+Epic requires a game that has achievements on another PC store to have them on Epic too. This applies to games added after 9 March 2023. Source: [Epic Games Store distribution](https://store.epicgames.com/en-US/distribution).
 
-Stranded has seven Steam achievements. Before Epic will accept it, you need one of these:
-
-- **Add Epic achievements (recommended).** This means connecting the game to Epic Online Services (EOS), Epic's SDK. The game already announces every unlock in `web/js/desktop.js`, so the work is limited to the desktop shell: sign in to EOS and send the same seven unlocks. **Not built yet.**
-- **Remove achievements everywhere.** This is not recommended.
-
-Source: [Epic Games Store distribution](https://store.epicgames.com/en-US/distribution).
+Stranded's seven achievements now work on Epic as well as Steam. You only have to set them up on Epic's side. Section 5 below shows how.
 
 ## What it costs
 
@@ -85,6 +80,64 @@ Source: [BuildPatch Tool instructions](https://dev.epicgames.com/docs/epic-games
    - price and release date
 4. Submit for review. Epic reviews the store page and the build.
 5. When both pass, label the binary **Live** and release.
+
+## 5. Set up Epic achievements
+
+### How it works
+
+- Epic has no web API for achievements. Source: [Epic knowledge base](https://dev.epicgames.com/community/learning/knowledge-base/7xloa/epic-online-services-is-there-an-achievements-web-api). So the game uses Epic's own SDK library, Epic Online Services (EOS). `epic.js` loads that library at run time.
+- The Epic Games Launcher starts the game with a one-time login code (`-AUTH_PASSWORD=… -AUTH_TYPE=exchangecode`) and the sandbox ID (`-epicsandboxid=…`). You don't set these; the launcher does. Source: the open-source launcher [Legendary](https://github.com/legendary-gl/legendary/blob/master/legendary/core.py), which passes the same arguments.
+- The game signs the player in with that code. It then gets their EOS player ID and unlocks the achievement. Sources: [exchange codes](https://dev.epicgames.com/docs/web-api-ref/authentication), [Connect](https://dev.epicgames.com/docs/web-api-ref/connect-web-api), [unlock achievements guide](https://dev.epicgames.com/docs/epic-online-services/player-and-game-data/achievements-interface/achievements-guide/unlock-achievements), [EOS_Achievements_UnlockAchievements](https://dev.epicgames.com/docs/api-ref/functions/eos-achievements-unlock-achievements).
+- If the player is offline, the unlock is saved in `epic-pending.json` next to the saves. It is sent at the next sign-in.
+- Without the launcher, `epic.json` or the SDK library, Epic support stays off. The game runs normally, and Steam is not affected.
+
+### Steps in the Epic Developer Portal
+
+1. **Achievements.** Open your product, then **Game Services → Achievements**. Create seven achievements with exactly these IDs:
+   `ACH_FIRST_PART`, `ACH_ALL_PARTS`, `ACH_CAMPFIRE`, `ACH_BOSS`, `ACH_ESCAPE`, `ACH_ESCAPE_HARDCORE`, `ACH_PACIFIST`.
+   - Use the same names, descriptions and icons as on Steam.
+   - Don't link them to stats. The game unlocks them directly.
+   - The portal asks for an XP value for each one. Follow the limits it shows.
+   - Do this for every deployment you use (Dev, Stage and Live).
+   - Guide: [Achievements interface](https://dev.epicgames.com/docs/en-US/game-services/achievements).
+2. **Client policy.** Open **Product Settings → Clients**. Make a client for the game itself, with a policy that:
+   - has **User required** ticked, and
+   - allows **Achievements → `unlockAchievementForLocalUser`** (and `findAchievementsForLocalUser` if you want).
+   - The predefined **GameClient** policy is a good start. Never use the BuildPatchTool client here.
+   - Source: [Client policy reference](https://dev.epicgames.com/docs/epic-online-services/eos-fundamentals/client-and-client-policy/client-policy-reference).
+3. **Epic Account Services.** Open **Epic Account Services** and create an application.
+   - Under **Permissions**, keep only **Basic Profile**.
+   - Under **Linked Clients**, add the game client from step 2.
+   - Fill in **Brand Settings** and ask for the brand review. Until it passes, only accounts in your organization can sign in.
+4. **Write down** the Product ID, the Client ID and secret from step 2, and the Sandbox ID and Deployment ID of each deployment. They are under **Product Settings → SDK Download & Credentials**.
+
+### Steps on your computer
+
+1. **Get the SDK library.** Download the **EOS C SDK** from the Developer Portal (**SDK Download & Credentials**). From its `SDK/Bin` folder, copy one file into `desktop/eos/`:
+
+   | Build | File |
+   |---|---|
+   | Windows | `EOSSDK-Win64-Shipping.dll` |
+   | macOS | `libEOSSDK-Mac-Shipping.dylib` |
+
+2. **Fill in `epic.json`.** Copy `desktop/epic.example.json` to `desktop/epic.json` and replace each `YOUR_…` value.
+   - `deployments` maps each Sandbox ID to its Deployment ID, so one build works on Dev, Stage and Live. The launcher tells the game which sandbox it is in.
+   - `achievements` maps the game's names to Epic's IDs. Leave it as is if you used the same IDs.
+3. **Build.** The build copies `epic.json` and `eos/` into the game.
+   - Both files are kept out of Git by `.gitignore`, so the GitHub workflow doesn't have them.
+   - Build the Epic versions on your own computers: Windows with `npm run dist:win`, and the Mac with `npm run dist:mac`.
+
+The client secret ends up inside the game. That's normal for EOS game clients, and it's why that client may only unlock achievements for the signed-in player.
+
+### Test it
+
+1. Upload a build (section 3) and label it for your Dev or Stage sandbox.
+2. Start it from the Epic Games Launcher with an account in your organization.
+3. Light a campfire. **Campfire** should show as unlocked in the launcher.
+
+Good to know:
+- The Epic overlay is off, like Steam's. To turn it on, set `"overlay": true` in `epic.json`.
+- Changing **VSync** restarts the game. The one-time login code can't be used twice. The SDK tries its saved sign-in instead. If that fails, unlocks wait until the next start from the launcher.
 
 ## Saves on Epic
 

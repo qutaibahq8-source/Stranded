@@ -21,6 +21,7 @@
     "electron-builder": "26.18.0"
   },
   "optionalDependencies": {
+    "koffi": "2.16.4",
     "steamworks.js": "0.4.0"
   },
   "build": {
@@ -34,12 +35,18 @@
     "files": [
       "main.js",
       "preload.js",
+      "epic.js",
       "package.json",
       "build/icon.png",
-      "node_modules/steamworks.js/**/*"
+      "node_modules/steamworks.js/**/*",
+      "node_modules/koffi/{package.json,index.js,LICENSE.txt}",
+      "node_modules/koffi/build/koffi/*/koffi.node",
+      "!node_modules/koffi/{src,vendor,doc,lib}/**",
+      "!node_modules/koffi/{*.md,index.d.ts,indirect.js}"
     ],
     "asarUnpack": [
-      "node_modules/steamworks.js/**/*"
+      "node_modules/steamworks.js/**/*",
+      "node_modules/koffi/build/**/*"
     ],
     "extraResources": [
       {
@@ -47,6 +54,13 @@
         "to": "game",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": ".",
+        "to": ".",
+        "filter": [
+          "epic.json"
         ]
       }
     ],
@@ -72,7 +86,17 @@
       "signAndEditExecutable": true,
       "files": [
         "!node_modules/steamworks.js/dist/{osx,linux64}/**",
-        "!node_modules/steamworks.js/dist/win64/*.lib"
+        "!node_modules/steamworks.js/dist/win64/*.lib",
+        "!node_modules/koffi/build/koffi/!(win32_x64)/**"
+      ],
+      "extraResources": [
+        {
+          "from": "eos",
+          "to": "eos",
+          "filter": [
+            "EOSSDK-Win64-Shipping.dll"
+          ]
+        }
       ]
     },
     "nsis": {
@@ -101,12 +125,22 @@
       "icon": "build/icon.png",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
-      "x64ArchFiles": "**/node_modules/steamworks.js/**",
+      "x64ArchFiles": "**/{node_modules/steamworks.js,node_modules/koffi,eos}/**",
       "files": [
-        "!node_modules/steamworks.js/dist/{win64,linux64}/**"
+        "!node_modules/steamworks.js/dist/{win64,linux64}/**",
+        "!node_modules/koffi/build/koffi/!(darwin_x64|darwin_arm64)/**"
       ],
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extraResources": [
+        {
+          "from": "eos",
+          "to": "eos",
+          "filter": [
+            "libEOSSDK-Mac-Shipping.dylib"
+          ]
+        }
+      ]
     },
     "linux": {
       "target": [
@@ -128,7 +162,17 @@
       "executableName": "stranded",
       "syncDesktopName": true,
       "files": [
-        "!node_modules/steamworks.js/dist/{osx,win64}/**"
+        "!node_modules/steamworks.js/dist/{osx,win64}/**",
+        "!node_modules/koffi/build/koffi/!(linux_x64)/**"
+      ],
+      "extraResources": [
+        {
+          "from": "eos",
+          "to": "eos",
+          "filter": [
+            "libEOSSDK-Linux-Shipping.so"
+          ]
+        }
       ]
     },
     "publish": null

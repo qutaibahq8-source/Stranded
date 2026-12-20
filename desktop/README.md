@@ -63,7 +63,7 @@ The results land in `desktop/release/`.
 | Saves | Browser storage | Files, which Steam Cloud can sync |
 | Fonts and assets | Fonts from Google Fonts | Everything local, no network at all |
 | Menus | | **Quit to desktop**, **Fullscreen**, **VSync** |
-| Achievements | | Steam achievements when launched from Steam |
+| Achievements | | Steam achievements when launched from Steam. Epic achievements when launched from the Epic Games Launcher (needs setup, see [EPIC.md](EPIC.md)) |
 
 - **F11** or **Alt+Enter** switches between fullscreen and a window.
 - Changing **VSync** asks to restart. A game in progress is saved first.
@@ -84,7 +84,9 @@ The results land in `desktop/release/`.
 
 | File | Job |
 |---|---|
-| `main.js` | Opens the window and serves the game from `resources/game` over a private `app://` address. Stores saves and handles quit, restart and Steam. |
+| `main.js` | Opens the window and serves the game from `resources/game` over a private `app://` address. Stores saves and handles quit, restart, Steam and Epic. |
+| `epic.js` | Epic achievements through the EOS SDK library. Off unless the Epic launcher started the game and `epic.json` and `eos/` are set up. |
+| `epic.example.json` | Template for `epic.json` (your Epic IDs). The real `epic.json` and `eos/` are not committed. |
 | `preload.js` | The only bridge the page sees (`window.strandedDesktop`). Every call is checked in `main.js`. |
 | `build/icon.png` | App icon, 1024×1024. electron-builder makes the `.ico` and `.icns` from it. |
 | `../web/js/desktop.js` | The game side: file saves, achievements, Quit to desktop. Does nothing in a browser. |

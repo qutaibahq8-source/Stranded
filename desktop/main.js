@@ -8,6 +8,7 @@
 const { app, BrowserWindow, Menu, ipcMain, protocol, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createEpic, stripOneTimeArgs } = require('./epic.js');
 
 const ORIGIN = 'app://stranded';
 const GAME_DIR = app.isPackaged
@@ -120,6 +121,20 @@ function initSteam() {
     steam = null;
     steamStatus.enabled = false;
     steamStatus.reason = String(err && err.message || err).slice(0, 200);
+  }
+}
+
+// --------------------------------------------------------- Epic Games Store
+// Optional too. Works only when the Epic Games Launcher started the game,
+// epic.json is filled in and the EOS SDK library is in eos/ (see epic.js and
+// EPIC.md). Otherwise it does nothing.
+let epic = null;
+function initEpic() {
+  try {
+    epic = createEpic({ app, allowed: ACHIEVEMENTS });
+    epic.init();
+  } catch {
+    epic = null;
   }
 }
 
@@ -317,6 +332,7 @@ function registerIpc() {
       : null;
   });
   ipcMain.on('steam:status', (e) => { e.returnValue = fromGame(e) ? { ...steamStatus } : null; });
+  ipcMain.on('store:status', (e) => { e.returnValue = fromGame(e) ? { steam: { ...steamStatus }, epic: epic ? epic.status() : null } : null; });
 
   ipcMain.handle('desktop:setVsync', (e, on) => {
     if (!fromGame(e) || typeof on !== 'boolean') return false;
@@ -329,7 +345,10 @@ function registerIpc() {
     writeConfig(config);
     // Inside an AppImage the running binary sits on a temporary mount that
     // goes away on exit, so relaunch the AppImage file itself.
-    app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined);
+    // The Epic exchange code works once, so it is left out; the EOS SDK then
+    // tries its saved login, and unlocks wait in the queue if that fails.
+    const args = stripOneTimeArgs(process.argv.slice(1));
+    app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args } : { args });
     app.exit(0);
     return true;
   });
@@ -338,16 +357,19 @@ function registerIpc() {
     app.quit();
     return true;
   });
-  ipcMain.handle('steam:achievement', (e, id) => {
+  // One unlock call for every store. Returns true when Steam unlocked it or
+  // Epic sent or queued it.
+  const unlockAchievement = (e, id) => {
     if (!fromGame(e) || typeof id !== 'string' || !ACHIEVEMENTS.has(id)) return false;
-    if (!steam) return false;
-    try {
-      if (steam.achievement.isActivated(id)) return true;
-      return !!steam.achievement.activate(id);
-    } catch {
-      return false;
+    let ok = false;
+    if (steam) {
+      try { ok = steam.achievement.isActivated(id) || !!steam.achievement.activate(id); } catch { /* ignore */ }
     }
-  });
+    if (epic && epic.unlock(id)) ok = true;
+    return ok;
+  };
+  ipcMain.handle('achievement', unlockAchievement);
+  ipcMain.handle('steam:achievement', unlockAchievement); // older preload name
 }
 
 // ------------------------------------------------------------------ start
@@ -387,6 +409,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     initSteam();
+    initEpic();
     registerIpc();
     createWindow();
 
@@ -394,5 +417,6 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('before-quit', () => writeConfig(config));
+  app.on('will-quit', () => { if (epic) epic.shutdown(); });
   app.on('window-all-closed', () => app.quit());
 }
