@@ -48,6 +48,7 @@ export class Player {
     const diff = DIFFICULTIES[this.G.settings.difficulty] || DIFFICULTIES.castaway;
     this.health -= amount;
     this.lastDamageCause = cause;
+    this.G.bus.emit('player:hurt', { amount, cause });
     this.shake = Math.min(1, this.shake + amount / 30);
     let dir = null;
     if (from) { _v.subVectors(from, this.pos); dir = Math.atan2(_v.x, -_v.z) - this.heading(); }
@@ -72,8 +73,16 @@ export class Player {
     if (!this.frozen) {
       const m = input.consumeMouse();
       const sens = 0.0022 * G.settings.mouseSensitivity * (this.aiming ? 0.6 : 1);
+      const inv = G.settings.invertY ? -1 : 1;
       this.yaw -= m.dx * sens;
-      this.pitch -= m.dy * sens * (G.settings.invertY ? -1 : 1);
+      this.pitch -= m.dy * sens * inv;
+      // gamepad right stick: a turn rate, slower while aiming down sights
+      const lk = input.look;
+      if (lk && (lk.x || lk.y)) {
+        const rate = 2.9 * (G.settings.gamepadSensitivity ?? 1) * (this.aiming ? 0.45 : 1);
+        this.yaw -= lk.x * rate * dt;
+        this.pitch -= lk.y * rate * 0.72 * dt * inv;
+      }
       this.pitch = clamp(this.pitch, -1.5, 1.5);
     }
     // ---------- intent ----------
@@ -81,7 +90,10 @@ export class Player {
     if (!this.frozen) {
       if (input.isDown('KeyW')) mz -= 1; if (input.isDown('KeyS')) mz += 1;
       if (input.isDown('KeyA')) mx -= 1; if (input.isDown('KeyD')) mx += 1;
+      if (!mx && !mz && input.move?.active) { mx = input.move.x; mz = input.move.z; }
     }
+    // analog stick: partial deflection walks slower
+    const analog = Math.min(1, Math.hypot(mx, mz));
     const moving = mx !== 0 || mz !== 0;
     if (G.settings.toggleCrouch) { if (input.pressed('KeyC') || input.pressed('ControlLeft')) this.crouched = !this.crouched; }
     else this.crouched = input.isDown('KeyC') || input.isDown('ControlLeft');
@@ -110,6 +122,7 @@ export class Player {
     if (this.aiming && !this.swimming) speed *= 0.6;
     speed *= 1 - this.wading * 0.45;
     if (this.health < 25) speed *= 0.85;
+    speed *= Math.max(0.3, analog);
     this.sprinting = wantSprint && (this.onGround || this.swimming);
 
     if (this.swimming) {

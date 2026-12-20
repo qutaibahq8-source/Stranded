@@ -18,6 +18,9 @@ stranded/
     ui/ui.css               UI styles (imported as text by esbuild)
     ui/icons.js             Inline SVG item & HUD icons
     desktop.js              Desktop-only hooks (file saves, achievements, quit); no-op in a browser
+    input.js                Keyboard and mouse, plus the analog and virtual-key channels the gamepad feeds
+    gamepad.js              Standard-mapping gamepads: play, flight and menu mappings, rumble, prompt switching
+    post.js                 Post chain; ends with the resample pass (supersample or upscale + RCAS sharpening)
     ...                     world/, player, ai, plane, cutscene, fx, etc.
   web/fonts/                UI fonts (OFL) for the offline desktop build
   tools/build.mjs           Bundles everything into dist/ (browser), dist-artifact/ and dist-desktop/
@@ -69,6 +72,21 @@ export class AudioEngine {
 ```
 One-shots: `thunder`, `thunder_far`, `gunshot_rifle`, `gunshot_pistol`, `gunshot_far`, `bow_release`, `arrow_hit`, `bullet_impact`, `bullet_whiz`, `ricochet`, `footstep_sand`, `footstep_grass`, `footstep_rock`, `footstep_wood`, `footstep_water`, `swing`, `hit_wood`, `hit_stone`, `hit_flesh`, `hit_metal`, `pickup`, `craft`, `eat`, `drink`, `bandage`, `hurt`, `death`, `splash_small`, `splash_big`, `explosion`, `metal_creak`, `metal_tear`, `reload`, `empty_click`, `repair`, `ui_hover`, `ui_click`, `ui_back`, `ui_open`, `objective`, `heartbeat`, `enemy_alert`, `boar_grunt`, `boar_squeal`, `crab_click`, `jump`, `land`, `gasp`, `fire_ignite`, `engine_start`, `engine_sputter`, `wave_crash`.
 Loops: `engine` (params `rpm` 0..1, `throttle` 0..1), `campfire`, `torch`, `waterfall`, `lava`, `generator`, `rain_on_metal`, `wind_cockpit`.
+
+## Render resolution (`data.js` renderRatios, `main.js` resize, `post.js` ResamplePass)
+
+- The canvas always matches the display (CSS size × devicePixelRatio, capped at 2). `renderer.getPixelRatio()` is that output ratio.
+- Everything 3D renders at `G.render.pr` = output ratio × render scale: the scene target, every post pass, the clouds, the water's refraction copy. Size render targets from `post.size` / `G.render`, not from the renderer's pixel ratio.
+- The scene is capped at 7680 × 4320 and the GPU's largest texture. `G.render` also holds `w`, `h`, `outW`, `outH` and the scale in effect.
+- `ResamplePass` is always last: a 4-tap box filter for supersampling, Catmull-Rom with anti-ringing for upscaling, then RCAS (FidelityFX, MIT) sharpening at display size. At native scale with sharpening off it is disabled.
+- Dynamic resolution (`updateDynamicRes`) steps the scale in 0.05s once a second and only while GPU-bound. GPU time comes from `EXT_disjoint_timer_query_webgl2` when present.
+
+## Gamepad (`web/js/gamepad.js`)
+
+- `GamepadInput.poll(dt)` runs once per frame before `tick`. In play it writes `input.move` (analog), `input.look` (radians-per-second scale), `input.flight` (roll and pitch), mouse buttons and `input.virtual` key codes. `Input.isDown()` treats virtual keys like held keys.
+- Menus are driven through `ui.gamepadNav(action)` and `ui.gamepadMap(dx, dy, dz)`. Title and pause menus receive synthetic Arrow/Enter keys. Synthetic keyboard events are untrusted, and `Input` ignores them so they never move the player.
+- `ui.setInputMode('gamepad'|'kbm')` swaps every on-screen prompt between `<kbd>` keys and controller glyphs (`.ik-kb` / `.ik-gp`).
+- Rumble listens to `player:hurt`, `weapon:fired`, `player:died`, `plane:installed` and `plane:crashed`.
 
 ## UI API (`web/js/ui/ui.js`)
 

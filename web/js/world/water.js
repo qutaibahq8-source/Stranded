@@ -370,32 +370,68 @@ export class WaterSystem {
     this.scene.add(this.mist);
   }
 
+  // Lava lake: a crust of cooling plates riding slow convection, split by glowing cracks. Plates are
+  // Voronoi cells drifting over a warped flow; the cracks (where the nearest two cells are almost
+  // equidistant) are the hot surface showing through. Toward the shore the crust thickens and the
+  // cracks narrow and dim. The crust itself is dark basalt lit by the scene (uAmb), so it reads as
+  // rock by day and nearly black at night, while the cracks are emissive HDR for bloom.
   makeLava() {
-    this.lavaUniforms = { uTime: { value: 0 }, uNoise: { value: makeNoiseTexture(256, 44) } };
+    this.lavaUniforms = {
+      uTime: { value: 0 }, uNoise: { value: makeNoiseTexture(256, 44) }, uAmb: { value: new THREE.Color(1, 1, 1) },
+      uCenter: { value: new THREE.Vector2(LAVA.x, LAVA.z) }, uR: { value: LAVA.r + 3 },
+    };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.lavaUniforms,
       vertexShader: `varying vec2 vXZ; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vXZ = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform float uTime; uniform sampler2D uNoise; varying vec2 vXZ;
-        void main(){
-          vec2 p = vXZ * 0.06;
-          float n = texture2D(uNoise, p + vec2(uTime * 0.004, uTime * 0.003)).r;
-          float n2 = texture2D(uNoise, p * 2.7 - vec2(uTime * 0.007, 0.0)).g;
-          float crust = smoothstep(0.42, 0.62, n * 0.7 + n2 * 0.4);
-          float pulse = 0.85 + 0.15 * sin(uTime * 1.7 + n * 9.0);
-          vec3 hot = vec3(4.0, 1.25, 0.18) * pulse;
-          vec3 cool = vec3(0.06, 0.03, 0.025);
-          vec3 col = mix(hot, cool, crust);
-          col += vec3(1.4, 0.35, 0.05) * (1.0 - crust) * smoothstep(0.6, 0.9, n2);
-          gl_FragColor = vec4(col, 1.0);
+      fragmentShader: `uniform float uTime; uniform sampler2D uNoise; uniform vec3 uAmb; uniform vec2 uCenter; uniform float uR; varying vec2 vXZ;
+        vec2 hash2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+        // x: distance to the nearest cell centre, y: distance to the cell border (F2 - F1)
+        vec2 voronoi(vec2 x, float t) {
+          vec2 n = floor(x), f = fract(x);
+          float d1 = 8.0, d2 = 8.0;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = hash2(n + g); o = 0.5 + 0.38 * sin(t + 6.2831 * o);
+            vec2 r = g + o - f; float d = dot(r, r);
+            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+          }
+          return vec2(sqrt(d1), sqrt(d2) - sqrt(d1));
+        }
+        void main() {
+          vec2 rel = vXZ - uCenter;
+          float r01 = length(rel) / uR;
+          // slow convection: the surface creeps outward from the centre and drifts with a warped flow
+          vec2 warp = vec2(texture2D(uNoise, vXZ * 0.012 + uTime * 0.002).r, texture2D(uNoise, vXZ * 0.012 - uTime * 0.0017 + 0.37).g) - 0.5;
+          vec2 flow = vXZ * 0.19 + warp * 1.4 - normalize(rel + 1e-3) * uTime * 0.018;
+          vec2 v = voronoi(flow, uTime * 0.06);
+          vec2 v2 = voronoi(flow * 2.3 + 7.1, uTime * 0.09);
+          float shore = smoothstep(0.55, 1.0, r01);
+          float width = mix(0.15, 0.05, shore);
+          float crack = 1.0 - smoothstep(0.0, width, v.y);
+          float fine = (1.0 - smoothstep(0.0, width * 0.55, v2.y)) * 0.45;
+          float n = texture2D(uNoise, vXZ * 0.05 + vec2(uTime * 0.004, uTime * 0.003)).r;
+          float thin = smoothstep(0.58, 0.85, n) * 0.35 * (1.0 - shore);       // plates thin enough to glow through
+          float pulse = 0.82 + 0.18 * sin(uTime * 1.3 + n * 11.0 + v.x * 4.0);
+          float heat = clamp(max(crack, max(fine * (1.0 - v.y * 3.0), thin)), 0.0, 1.0) * (1.0 - 0.7 * shore) * pulse;
+          // ramp from dull red through orange to yellow-white in the widest, hottest cracks
+          vec3 glow = mix(vec3(0.55, 0.05, 0.01), vec3(2.6, 0.55, 0.06), smoothstep(0.0, 0.6, heat));
+          glow = mix(glow, vec3(5.5, 2.4, 0.6), smoothstep(0.7, 1.0, heat) * (1.0 - shore));
+          // basalt crust: dark, slightly rough-toned, warmed where it borders a crack
+          float g2 = texture2D(uNoise, vXZ * 0.31).g;
+          vec3 crust = vec3(0.05, 0.043, 0.04) * (0.6 + 0.8 * g2) * uAmb;
+          crust += vec3(0.25, 0.04, 0.01) * smoothstep(0.35, 0.0, v.y) * (1.0 - shore);
+          gl_FragColor = vec4(crust * (1.0 - heat) + glow * heat, 1.0);
         }`,
     });
-    const geo = new THREE.CircleGeometry(LAVA.r + 3, 40);
+    const geo = new THREE.CircleGeometry(LAVA.r + 3, 48);
     geo.rotateX(-Math.PI / 2);
     this.lava = new THREE.Mesh(geo, mat);
     this.lava.position.set(LAVA.x, LAVA.level, LAVA.z);
     this.scene.add(this.lava);
-    this.lavaLight = new THREE.PointLight(0xff5a1a, 900, 140, 1.6);
-    this.lavaLight.position.set(LAVA.x, LAVA.level + 8, LAVA.z);
+    // the lake lights the crater walls; inverse-square falloff keeps the glow strong low down and
+    // fading up the walls instead of tinting the whole funnel
+    this.lavaLight = new THREE.PointLight(0xff4d14, 260, 0, 2);
+    this.lavaLight.position.set(LAVA.x, LAVA.level + 7, LAVA.z);
     this.scene.add(this.lavaLight);
   }
 
@@ -470,9 +506,9 @@ export class WaterSystem {
       if (cl && cl.enabled) u.uClouds.value = cl.texture;
     }
     this.fallsUniforms.uTime.value = time;
-    this.mistUniforms.uPx.value = (this.renderer ? this.renderer.getDrawingBufferSize(_v2).y : 1080) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    this.mistUniforms.uPx.value = (this.renderHeight || (this.renderer ? this.renderer.getDrawingBufferSize(_v2).y : 1080)) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     this.lavaUniforms.uTime.value = time;
-    this.lavaLight.intensity = 800 + Math.sin(time * 3.1) * 120 + Math.sin(time * 7.3) * 60;
+    this.lavaLight.intensity = 260 * (1 + Math.sin(time * 1.9) * 0.08 + Math.sin(time * 5.3) * 0.04);
   }
 
   // Wave height at a world point (approximate, used for floating objects and swimming).

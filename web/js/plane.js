@@ -253,6 +253,8 @@ export class Plane {
     if (input.isDown('KeyD') || input.isDown('ArrowRight')) rollIn = 1;
     if (input.isDown('ArrowUp')) pitchIn = -1;
     if (input.isDown('ArrowDown')) pitchIn = 1;
+    // gamepad left stick: pull back for nose up
+    if (input.flight?.active) { rollIn = clamp(rollIn + input.flight.roll, -1, 1); pitchIn = clamp(pitchIn + input.flight.pitch, -1, 1); }
     const yawIn = (input.isDown('KeyE') ? 1 : 0) - (input.isDown('KeyQ') ? 1 : 0);
 
     // ---- dynamics

@@ -10,7 +10,7 @@ const CHUNK = 64; // cells per chunk side
 export const TERRAIN_LAYERS = ['sand', 'wetsand', 'grass', 'jungle', 'dirt', 'basalt', 'rock', 'ash', 'scoria', 'reef'];
 const L_SCALE = [3.4, 4.2, 2.4, 3.2, 3.4, 8.0, 12.0, 4.2, 3.6, 4.5];          // metres per texture tile
 const L_TINT = [[1.42, 1.32, 1.12], [1.12, 1.06, 0.98], [0.95, 1.12, 0.72], [0.92, 0.98, 0.84], [1.0, 0.96, 0.9],
-  [1.05, 1.04, 1.08], [0.95, 0.94, 0.98], [0.95, 0.92, 0.9], [1.0, 0.92, 0.88], [1.25, 1.2, 1.08]];
+  [1.05, 1.04, 1.08], [0.95, 0.94, 0.98], [0.95, 0.92, 0.9], [0.76, 0.74, 0.8], [1.25, 1.2, 1.08]];
 const L_NSTR = [0.9, 0.7, 0.8, 1.1, 1.1, 1.4, 1.3, 1.0, 0.9, 1.0];          // normal-map strength
 
 export class Terrain {
@@ -259,7 +259,9 @@ export class Terrain {
             vec3 Ng = normalize(vWNrm);
             vec3 gN = normalize(cross(dWx, dWy)); gN *= sign(gN.y + 1e-4);
             float h = wp.y;
-            float slope = 1.0 - min(Ng.y, gN.y);
+            // slope from the interpolated normal: the faceted one would switch materials triangle by
+            // triangle and leave polygon-shaped patches on steep ground (the caldera walls)
+            float slope = 1.0 - mix(Ng.y, min(Ng.y, gN.y), 0.15);
             vec4 ctrl = texture2D(uCtrl, (wp.xz + uHalf) / (2.0 * uHalf));
             float nM = texture2D(uDetail, wp.xz * 0.0035).r;
             float nS = texture2D(uDetail, wp.xz * 0.027).g;
@@ -280,7 +282,7 @@ export class Terrain {
             float ash = land * smoothstep(96.0, 140.0, h + nM * 24.0);
             w[7] = ash * (1.0 - ctrl.b);
             w[8] = ctrl.b * 1.6 * land;
-            float rockT = smoothstep(0.3, 0.5, slope + (nS - 0.5) * 0.14) * smoothstep(-0.5, 1.5, h);
+            float rockT = smoothstep(0.28, 0.52, slope + (nS - 0.5) * 0.2 + (nM - 0.5) * 0.12) * smoothstep(-0.5, 1.5, h);
             float basaltK = clamp(1.0 - smoothstep(14.0, 40.0, h) + ash + smoothstep(0.55, 0.8, slope) + (nM - 0.5), 0.0, 1.0);
             w[5] = rockT * basaltK * 2.2;
             w[6] = rockT * (1.0 - basaltK) * 2.2;

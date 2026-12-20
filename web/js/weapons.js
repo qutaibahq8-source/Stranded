@@ -302,6 +302,7 @@ export class Weapons {
 
   fire() {
     const G = this.G, S = this.stats, P = G.player;
+    G.bus.emit('weapon:fired', { id: this.id });
     const eye = P.eyePos(_o);
     const dir = P.forward(_d);
     const hs = Math.hypot(P.vel.x, P.vel.z);

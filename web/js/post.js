@@ -1,4 +1,5 @@
-// Post-processing chain: render -> bloom -> grade (vignette, grain, underwater, damage) -> tonemap/sRGB -> AA.
+// Post-processing chain: render -> bloom -> grade (vignette, grain, underwater, damage) -> tonemap/sRGB -> AA
+// -> resample to the display (supersample or upscale, then sharpen).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -241,6 +242,94 @@ class AerialPass extends Pass {
   }
 }
 
+// Final resample to the display. The scene is drawn at the render scale; this pass maps it onto the
+// canvas, which always matches the display.
+//   above 1x  supersampling: a 4-tap box filter averages each display pixel's footprint
+//   below 1x  upscaling: Catmull-Rom bicubic, clamped to the nearest 2x2 source texels so edges
+//             do not ring
+// then contrast-adaptive sharpening, the RCAS filter from AMD FidelityFX Super Resolution 1 (MIT
+// licence): a 5-tap cross whose negative lobe is limited so it can never push a pixel outside its
+// neighbours' range. At native scale with sharpening off the pass is skipped entirely.
+const RESAMPLE_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const SCALE_FRAG = `
+  uniform sampler2D tDiffuse; uniform vec2 uSrcSize; uniform vec2 uRatio; uniform float uMode;
+  varying vec2 vUv;
+  vec3 tap(vec2 p) { return texture2D(tDiffuse, p).rgb; }
+  void main() {
+    vec3 c;
+    if (uMode > 1.5) {
+      vec2 sp = vUv * uSrcSize, t1 = floor(sp - 0.5) + 0.5, f = sp - t1, inv = 1.0 / uSrcSize;
+      vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+      vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+      vec2 w12 = w1 + w2;
+      vec2 p0 = (t1 - 1.0) * inv, p3 = (t1 + 2.0) * inv, p12 = (t1 + w2 / w12) * inv;
+      c = (tap(vec2(p0.x, p0.y)) * w0.x + tap(vec2(p12.x, p0.y)) * w12.x + tap(vec2(p3.x, p0.y)) * w3.x) * w0.y
+        + (tap(vec2(p0.x, p12.y)) * w0.x + tap(vec2(p12.x, p12.y)) * w12.x + tap(vec2(p3.x, p12.y)) * w3.x) * w12.y
+        + (tap(vec2(p0.x, p3.y)) * w0.x + tap(vec2(p12.x, p3.y)) * w12.x + tap(vec2(p3.x, p3.y)) * w3.x) * w3.y;
+      vec3 a = tap(t1 * inv), b = tap((t1 + vec2(1.0, 0.0)) * inv), d = tap((t1 + vec2(0.0, 1.0)) * inv), e = tap((t1 + 1.0) * inv);
+      c = clamp(c, min(min(a, b), min(d, e)), max(max(a, b), max(d, e)));
+    } else if (uMode > 0.5) {
+      vec2 o = 0.25 * uRatio / uSrcSize;
+      c = 0.25 * (tap(vUv + vec2(-o.x, -o.y)) + tap(vUv + vec2(o.x, -o.y)) + tap(vUv + vec2(-o.x, o.y)) + tap(vUv + vec2(o.x, o.y)));
+    } else c = tap(vUv);
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+const RCAS_FRAG = `
+  uniform sampler2D tDiffuse; uniform vec2 uTexel; uniform float uSharp;
+  varying vec2 vUv;
+  void main() {
+    vec3 e = texture2D(tDiffuse, vUv).rgb;
+    vec3 b = texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb, h = texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb;
+    vec3 d = texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb, f = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb;
+    vec3 mn4 = min(min(b, d), min(f, h)), mx4 = max(max(b, d), max(f, h));
+    vec3 hitMin = mn4 / max(4.0 * mx4, vec3(1e-4));
+    vec3 hitMax = (1.0 - mx4) / min(4.0 * mn4 - 4.0, vec3(-1e-4));
+    vec3 lobeRGB = max(-hitMin, hitMax);
+    float lobe = max(-0.1875, min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * uSharp;
+    gl_FragColor = vec4(clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.0, 1.0), 1.0);
+  }`;
+
+class ResamplePass extends Pass {
+  constructor() {
+    super();
+    this.scaleMat = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uSrcSize: { value: new THREE.Vector2(1, 1) }, uRatio: { value: new THREE.Vector2(1, 1) }, uMode: { value: 0 } }, vertexShader: RESAMPLE_VERT, fragmentShader: SCALE_FRAG, depthTest: false, depthWrite: false });
+    this.sharpMat = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) }, uSharp: { value: 0.5 } }, vertexShader: RESAMPLE_VERT, fragmentShader: RCAS_FRAG, depthTest: false, depthWrite: false });
+    this.quad = new FullScreenQuad(this.scaleMat);
+    this.tmp = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.outW = 1; this.outH = 1; this.scaled = false; this.amount = 0.5;
+  }
+  setSize() {}   // sized by configure(): the composer would hand it the render size, not the display size
+  configure(scaled, outW, outH, amount) {
+    this.scaled = scaled; this.outW = outW; this.outH = outH; this.amount = amount;
+    this.enabled = scaled || amount > 0.001;
+    const need = scaled && amount > 0.001;
+    this.tmp.setSize(need ? outW : 1, need ? outH : 1);
+    // amount 0..1 -> RCAS sharpness exp2(-stops), stops 2..0
+    this.sharpMat.uniforms.uSharp.value = Math.pow(2, -(1 - amount) * 2);
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    const target = this.renderToScreen ? null : writeBuffer;
+    const sharpen = this.amount > 0.001;
+    let src = readBuffer.texture, sw = readBuffer.width, sh = readBuffer.height;
+    if (this.scaled) {
+      const u = this.scaleMat.uniforms;
+      u.tDiffuse.value = src; u.uSrcSize.value.set(sw, sh);
+      u.uRatio.value.set(sw / this.outW, sh / this.outH);
+      u.uMode.value = sh > this.outH ? 1 : 2;
+      this.quad.material = this.scaleMat;
+      renderer.setRenderTarget(sharpen ? this.tmp : target);
+      this.quad.render(renderer);
+      if (!sharpen) return;
+      src = this.tmp.texture; sw = this.outW; sh = this.outH;
+    }
+    const s = this.sharpMat.uniforms;
+    s.tDiffuse.value = src; s.uTexel.value.set(1 / sw, 1 / sh);
+    this.quad.material = this.sharpMat;
+    renderer.setRenderTarget(target);
+    this.quad.render(renderer);
+  }
+}
+
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
@@ -265,23 +354,39 @@ export class Post {
     this.composer.addPass(this.smaa);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
+    this.resample = new ResamplePass();
+    this.composer.addPass(this.resample);
+    this.resample.configure(false, size.x * pr, size.y * pr, 0);
+    this.sharpen = 0;
     this.u = this.grade.uniforms;
     this.setAA('smaa');
   }
   setCamera(camera) { this.renderPass.camera = camera; this.ao.camera = camera; this.aerial.camera = camera; }
   setAO(on) { this.ao.enabled = !!on; }
   setSky(sky) { this.aerial.setSky(sky); }
-  setClouds(clouds) { this.aerial.clouds = clouds; this.clouds = clouds; const s = this.renderer.getSize(new THREE.Vector2()), pr = this.renderer.getPixelRatio(); clouds.setSize(s.x * pr, s.y * pr); }
+  setClouds(clouds) {
+    this.aerial.clouds = clouds; this.clouds = clouds;
+    const s = this.renderer.getSize(new THREE.Vector2()), pr = this.size ? this.size[2] : this.renderer.getPixelRatio();
+    clouds.setSize(s.x * pr, s.y * pr);
+  }
   setWater(water) { this.aerial.water = water; this.renderPass.water = water; }
   setAA(mode) { this.smaa.enabled = mode === 'smaa'; this.fxaa.enabled = mode === 'fxaa'; }
   setBloom(on) { this.bloom.enabled = on; }
-  setSize(w, h, pr) {
+  // pr: render pixel ratio (scene and every effect); outPr: the canvas's pixel ratio. They differ when
+  // the render scale is not 1, and the resample pass maps one onto the other.
+  setSize(w, h, pr, outPr = pr) {
     this.composer.setPixelRatio(pr);
     this.composer.setSize(w, h);
     this.sceneRT.setSize(Math.round(w * pr), Math.round(h * pr));
     this.clouds?.setSize(w * pr, h * pr);
     this.fxaa.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
     this.u.uAspect.value = w / h;
+    this.size = [w, h, pr, outPr];
+    this.resample.configure(Math.abs(pr - outPr) > 1e-4, Math.round(w * outPr), Math.round(h * outPr), this.sharpen);
+  }
+  setSharpen(amount) {
+    this.sharpen = Math.min(1, Math.max(0, +amount || 0));
+    if (this.size) this.setSize(...this.size);
   }
   render(dt) { this.u.uTime.value += dt; this.composer.render(dt); }
 }

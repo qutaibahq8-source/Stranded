@@ -5,6 +5,7 @@
 import css from './ui.css';
 import { icon, itemIcon, itemCategory, CATEGORY_LABEL, PATHS } from './icons.js';
 import { DESK, DESK_BOOT } from '../desktop.js';
+import { renderRatios, resolutionLabel } from '../data.js';
 
 const VERSION = 'v1.0.0';
 const BUILD = 'BUILD 2026.12';
@@ -53,14 +54,21 @@ function dms(v, pos, neg) {
 
 // --------------------------------------------------------- settings schema
 const PCT = (v) => Math.round(v * 100) + '%';
+// what the render scale means on this screen, e.g. "3840 × 2160 · 4K"
+function renderSizeLabel(scale) {
+  const r = renderRatios(innerWidth, innerHeight, scale);
+  return resolutionLabel(r.w, r.h);
+}
 function settingsSchema(D) {
   const diffOpts = Object.entries(D.DIFFICULTIES || {}).map(([k, v]) => [k, v.name]);
   return {
     graphics: [
       { group: 'Preset' },
-      { key: 'quality', label: 'Quality preset', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['custom', 'Custom']], help: 'Sets every graphics option below to a tested combination. Changing any single option switches the preset to Custom.' },
+      { key: 'quality', label: 'Quality preset', type: 'seg', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['cinematic', 'Cinematic'], ['custom', 'Custom']], help: 'Sets every graphics option below to a tested combination. Cinematic is Ultra rendered at 150% and averaged down to your screen, for screenshots and very fast graphics cards. Changing any single option switches the preset to Custom.' },
       { group: 'Rendering' },
-      { key: 'renderScale', label: 'Render scale', type: 'range', min: 0.5, max: 1, step: 0.05, fmt: PCT, cost: 3, help: 'Renders the 3D scene at a fraction of your screen resolution, then scales it up. The single biggest performance lever.' },
+      { key: 'renderScale', label: 'Render scale', type: 'range', min: 0.5, max: 2, step: 0.05, fmt: (v) => `${PCT(v)} · ${renderSizeLabel(v)}`, cost: 3, help: 'The resolution the 3D scene is drawn at, compared with your screen. Below 100% it is drawn smaller and upscaled with sharpening, for higher frame rates. Above 100% it is drawn larger and averaged down (supersampling) for the cleanest image: 200% on a 4K screen draws a full 8K frame. The interface always stays at your screen\'s resolution. The single biggest performance lever.' },
+      { key: 'sharpening', label: 'Sharpening', type: 'range', min: 0, max: 1, step: 0.05, fmt: (v) => (v < 0.001 ? 'Off' : PCT(v)), cost: 0, help: 'Contrast-adaptive sharpening (AMD FidelityFX RCAS) applied after scaling. It restores fine detail lost to upscaling and anti-aliasing without halos.' },
+      { key: 'dynamicRes', label: 'Dynamic resolution', type: 'toggle', cost: 0, help: (S2) => `Lowers the render scale automatically during heavy moments to hold ${S2.maxFps > 0 ? S2.maxFps : 60} FPS (your frame-rate limit, or 60 when it follows the display), and raises it again, up to the render scale above, when there is headroom.` },
       { key: 'antialias', label: 'Anti-aliasing', type: 'seg', options: [['none', 'Off'], ['fxaa', 'FXAA'], ['smaa', 'SMAA']], cost: 1, help: 'Smooths jagged edges on palm fronds, rigging and the horizon. SMAA is sharper; FXAA is cheaper.' },
       { key: 'shadows', label: 'Shadows', type: 'toggle', cost: 3, help: 'Real-time sun and moon shadows cast by terrain, trees, the plane and buildings.' },
       { key: 'shadowRes', label: 'Shadow resolution', type: 'seg', options: [[1024, '1024'], [2048, '2048'], [4096, '4096']], dependsOn: 'shadows', cost: 2, help: 'Sharper shadow edges at higher resolutions. 4096 is crisp up close but costs video memory.' },
@@ -99,6 +107,9 @@ function settingsSchema(D) {
       { key: 'mouseSensitivity', label: 'Mouse sensitivity', type: 'range', min: 0.2, max: 3, step: 0.05, fmt: (v) => v.toFixed(2) + '×', help: 'How far the camera turns per unit of mouse movement.' },
       { key: 'invertY', label: 'Invert vertical look', type: 'toggle', help: 'Moving the mouse forward looks down instead of up.' },
       { key: 'toggleCrouch', label: 'Crouch mode', type: 'seg', options: [[false, 'Hold'], [true, 'Toggle']], help: 'Hold C to stay crouched, or press once to switch between standing and crouching.' },
+      { group: 'Controller' },
+      { key: 'gamepadSensitivity', label: 'Stick look speed', type: 'range', min: 0.3, max: 2.5, step: 0.05, fmt: (v) => v.toFixed(2) + '×', help: 'How fast the right stick turns the camera at full tilt. Small movements stay precise at any setting.' },
+      { key: 'gamepadRumble', label: 'Vibration', type: 'toggle', help: 'Controller rumble when you fire, take damage or crash.' },
       { keys: true },
     ],
     gameplay: [
@@ -119,6 +130,16 @@ function keyCaps(keys) {
 function keyListHTML(controls) {
   return `<div class="keylist">${(controls || []).map(([k, a]) => `<div class="kl-row"><span class="kl-act">${esc(a)}</span><span class="kl-keys">${keyCaps(k)}</span></div>`).join('')}</div>`;
 }
+// Controller glyphs (Xbox names; face buttons in their usual colours).
+const GP_LABEL = { UP: 'D-pad ▲', DOWN: 'D-pad ▼', LEFT: 'D-pad ◀', RIGHT: 'D-pad ▶', MENU: '≡', VIEW: '⧉', FLY: '✈', LS: 'L', RS: 'R' };
+function gpCaps(keys) {
+  return keys.split(' ').map((k) => `<kbd class="gp gp-${k.toLowerCase()}">${esc(GP_LABEL[k] || k)}</kbd>`).join('');
+}
+function gamepadListHTML(controls) {
+  return `<div class="keylist">${(controls || []).map(([k, a]) => `<div class="kl-row"><span class="kl-act">${esc(a)}</span><span class="kl-keys">${gpCaps(k)}</span></div>`).join('')}</div>`;
+}
+// Keyboard and controller versions of a prompt; CSS shows the one in use.
+function dual(kb, gp) { return `<span class="ik-kb">${kb}</span><span class="ik-gp">${gp}</span>`; }
 
 // =====================================================================
 export function createUI({ root, bus, settings, data } = {}) {
@@ -215,7 +236,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     <svg class="ring" viewBox="0 0 48 48" hidden><circle class="rg-bg" cx="24" cy="24" r="20"/><circle class="rg-fg" cx="24" cy="24" r="20" stroke-dasharray="125.66" stroke-dashoffset="125.66"/></svg>
   </div>
   <div class="hud-prog-lbl" hidden></div>
-  <div class="hud-interact" hidden><kbd>E</kbd><span></span></div>
+  <div class="hud-interact" hidden><kbd class="ik-kb">E</kbd>${gpCaps('X').replace('class="gp', 'class="ik-gp gp')}<span></span></div>
   <div class="hud-notes"></div>
   <div class="hud-vitals">
     <div class="hud-stealth" hidden><span class="st-ic">${icon('eye')}</span><span class="st-txt">Hidden</span><span class="st-bar"><i></i></span></div>
@@ -246,7 +267,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   <div class="panel inv" role="dialog" aria-label="Inventory">
     <header>
       <h2>Inventory</h2>
-      <div class="foot-keys"><span>Hover + <kbd>1</kbd>–<kbd>6</kbd> Hotbar</span><span>Double-click Use</span><span><kbd>Tab</kbd> Close</span></div>
+      <div class="foot-keys">${dual('<span>Hover + <kbd>1</kbd>–<kbd>6</kbd> Hotbar</span><span>Double-click Use</span><span><kbd>Tab</kbd> Close</span>', `<span>${gpCaps('A')} Select</span><span>${gpCaps('X')} Use</span><span>${gpCaps('B')} Close</span>`)}</div>
     </header>
     <div class="inv-body">
       <section class="inv-left">
@@ -276,7 +297,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     <div class="lg u">${icon('poi')}Unexplored</div>
     <button class="btn small" data-act="map-center">Center on me</button>
   </div>
-  <div class="map-hint"><span>Scroll Zoom</span><span>Drag Pan</span><span><kbd>M</kbd> Close</span><span class="mono map-cur"></span></div>
+  <div class="map-hint">${dual('<span>Scroll Zoom</span><span>Drag Pan</span><span><kbd>M</kbd> Close</span>', `<span>${gpCaps('LS')} Pan</span><span>${gpCaps('LT RT')} Zoom</span><span>${gpCaps('B')} Close</span>`)}<span class="mono map-cur"></span></div>
 </div>
 
 <section class="sui-screen scr-loading" data-screen="loading" hidden>
@@ -298,7 +319,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   </div>
   <div class="ttl-foot">
     <div class="strip"><span>Flight <b>${esc(REG)}</b></span><span>Last contact <b>23:47</b></span><span>Squawk <b>7700</b></span><span>121.5 MHz</span></div>
-    <div class="ttl-hint"><span>↑↓ Select</span><span>Enter Confirm</span><span>${VERSION} · ${BUILD}</span></div>
+    <div class="ttl-hint">${dual('<span>↑↓ Select</span><span>Enter Confirm</span>', `<span>${gpCaps('UP')} Select</span><span>${gpCaps('A')} Confirm</span>`)}<span>${VERSION} · ${BUILD}</span></div>
   </div>
 </section>
 
@@ -313,14 +334,14 @@ export function createUI({ root, bus, settings, data } = {}) {
   </div>
   <footer>
     <button class="btn small" data-act="reset">Reset to defaults</button>
-    <div class="foot-keys"><span><kbd>Esc</kbd> Back</span><button class="btn" data-act="back">Back</button></div>
+    <div class="foot-keys">${dual('', `<span>${gpCaps('LB RB')} Tabs</span>`)}<span>${dual('<kbd>Esc</kbd>', gpCaps('B'))} Back</span><button class="btn" data-act="back">Back</button></div>
   </footer>
 </section>
 
 <section class="sui-screen scr-frame" data-screen="controls" hidden>
   <header><div class="scr-title-txt">Controls<small>Keyboard &amp; mouse</small></div></header>
-  <div class="ctl-body">${keyListHTML(D.CONTROLS)}</div>
-  <footer><span></span><div class="foot-keys"><span><kbd>Esc</kbd> Back</span><button class="btn" data-act="back">Back</button></div></footer>
+  <div class="ctl-body">${dual(keyListHTML(D.CONTROLS), gamepadListHTML(D.GAMEPAD_CONTROLS))}</div>
+  <footer><span></span><div class="foot-keys"><span>${dual('<kbd>Esc</kbd>', gpCaps('B'))} Back</span><button class="btn" data-act="back">Back</button></div></footer>
 </section>
 
 <section class="sui-screen scr-frame" data-screen="credits" hidden>
@@ -329,7 +350,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     <div class="cred-list">${(D.CREDITS || []).map(([r, n]) => `<div><div class="cr-role">${esc(r)}</div><div class="cr-name">${esc(n)}</div></div>`).join('')}</div>
     <p class="cred-note">${esc(ISLAND)}, the Red Tide and Coral Air Charters flight ${esc(REG)} are fictional. Any resemblance to real islands, gangs or aircraft is coincidental.</p>
   </div>
-  <footer><span></span><div class="foot-keys"><span><kbd>Esc</kbd> Back</span><button class="btn" data-act="back">Back</button></div></footer>
+  <footer><span></span><div class="foot-keys"><span>${dual('<kbd>Esc</kbd>', gpCaps('B'))} Back</span><button class="btn" data-act="back">Back</button></div></footer>
 </section>
 
 <section class="sui-screen scr-pause" data-screen="pause" hidden>
@@ -767,7 +788,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   window.addEventListener('keydown', onKey, true);
 
   function showSkip() {
-    skipEl.innerHTML = `<div class="sk-box"><kbd>Esc</kbd> Press again to skip</div>`;
+    skipEl.innerHTML = `<div class="sk-box">${dual('<kbd>Esc</kbd>', gpCaps('A'))} Press again to skip</div>`;
     clearTimeout(skipTimer);
     skipTimer = setTimeout(hideSkip, 3000);
   }
@@ -802,7 +823,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     const rows = SCHEMA[setTab] || [];
     setList.innerHTML = rows.map((it) => {
       if (it.group) return `<div class="set-group">${esc(it.group)}</div>`;
-      if (it.keys) return `<div class="set-group">Key bindings</div><div class="set-keys">${keyListHTML(D.CONTROLS)}</div>`;
+      if (it.keys) return `<div class="set-group">${dual('Key bindings', 'Controller layout')}</div><div class="set-keys">${dual(keyListHTML(D.CONTROLS), gamepadListHTML(D.GAMEPAD_CONTROLS))}</div>`;
       return `<div class="set-row" data-key="${it.key}"><div class="sr-label">${esc(it.label)}</div><div class="sr-ctrl">${controlHTML(it)}</div></div>`;
     }).join('');
     syncControls();
@@ -902,7 +923,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   const notesEl = $('.hud-notes'), bannerEl = $('.hud-banner');
   const objList = $('.obj-list'), objDay = $('.obj-day'), objTime = $('.obj-time');
   const cross = $('.hud-cross'), hm = $('.hm', cross), ring = $('.ring', cross), ringFg = $('.rg-fg', cross);
-  const progLbl = $('.hud-prog-lbl'), interEl = $('.hud-interact'), interKey = $('kbd', interEl), interTxt = $('span', interEl);
+  const progLbl = $('.hud-prog-lbl'), interEl = $('.hud-interact'), interKey = $('kbd.ik-kb', interEl), interTxt = $('span', interEl);
   const heatEl = $('.hud-heat'), heatBar = $('.ht-bar i', heatEl);
   const stealthEl = $('.hud-stealth'), stBar = $('.st-bar i', stealthEl), stTxt = $('.st-txt', stealthEl), stIc = $('.st-ic', stealthEl);
   const hbSlots = $$('.hb').map((el) => ({ el, ic: $('.hb-ic', el), n: $('.hb-n', el), d: $('.hb-d', el), di: $('.hb-d i', el), sig: '' }));
@@ -1135,8 +1156,14 @@ export function createUI({ root, bus, settings, data } = {}) {
       const now = performance.now();
       if (!last.fpsT || now - last.fpsT > 250) {
         last.fpsT = now;
-        const f = Math.round(s.fps);
-        if (f !== last.fps) { last.fps = f; fpsEl.textContent = `${f} FPS · ${(1000 / Math.max(1, s.fps)).toFixed(1)} ms`; }
+        const f = Math.round(s.fps), p = s.perf;
+        let txt = `${f} FPS · ${(1000 / Math.max(1, s.fps)).toFixed(1)} ms`;
+        if (p) {
+          txt += ` · CPU ${p.cpu.toFixed(1)}`;
+          if (p.gpu > 0) txt += ` · GPU ${p.gpu.toFixed(1)}`;
+          if (p.w) txt += ` · ${p.w}×${p.h} (${Math.round(p.scale * 100)}%)`;
+        }
+        if (txt !== last.fps) { last.fps = txt; fpsEl.textContent = txt; }
       }
     }
 
@@ -1897,12 +1924,155 @@ export function createUI({ root, bus, settings, data } = {}) {
     root.classList.remove('sui');
   }
 
+  // =====================================================================
+  //  GAMEPAD — menu navigation driven by gamepad.js
+  // =====================================================================
+  let inputMode = 'kbm';
+  function setInputMode(m) {
+    inputMode = m === 'gamepad' ? 'gamepad' : 'kbm';
+    root.classList.toggle('gp-mode', inputMode === 'gamepad');
+    document.body.classList.toggle('gp-cursorless', inputMode === 'gamepad');
+    if (inputMode === 'kbm') $$('.gp-focus', root).forEach((e) => e.classList.remove('gp-focus'));
+  }
+  const sendKey = (key, code = key) => window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
+  function navLayer() {
+    if (confirmResolve) return cfEl;
+    if (overlay === 'inventory') return invEl;
+    if (overlay === 'map') return mapEl;
+    if (!screen || screen === 'none') return null;
+    return $(`[data-screen="${screen}"]`);
+  }
+  const navVisible = (el) => { if (el.closest('[hidden]')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const navItems = (layer) => $$('button:not(:disabled), input[type="range"]:not(:disabled), .sl', layer).filter(navVisible);
+  function navCurrent() {
+    const a = document.activeElement, L = navLayer();
+    return a && L && a !== document.body && L.contains(a) && navVisible(a) ? a : null;
+  }
+  function navFocus(el, quiet) {
+    if (!el) return;
+    $$('.gp-focus', root).forEach((e) => e.classList.remove('gp-focus'));
+    if (!el.hasAttribute('tabindex') && !/BUTTON|INPUT/.test(el.tagName)) el.setAttribute('tabindex', '-1');
+    el.focus({ preventScroll: true });
+    el.classList.add('gp-focus');
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (el.closest('.set-row')) showHelp(el.closest('.set-row').dataset.key);
+    if (!quiet) snd('ui_hover');
+  }
+  function navDefault() {
+    const L = navLayer();
+    if (!L) return null;
+    return $('.menu-item.is-active', L) || $('[data-cf="0"]', L) || $('.set-tab.is-on', L) || $('.sl.is-sel', L) || navItems(L)[0] || null;
+  }
+  function navSpatial(dir) {
+    const L = navLayer();
+    if (!L) return;
+    const cur = navCurrent();
+    if (!cur) { navFocus(navDefault()); return; }
+    // Settings is a list of rows whose controls sit at different x positions
+    // (sliders mid-row, toggles at the right edge). Pure spatial scoring would
+    // skip the sliders, so up/down walks the rows in order instead.
+    if ((dir === 'up' || dir === 'down') && screen === 'settings' && !confirmResolve) {
+      const rows = $$('.set-row', L).filter((r) => navVisible(r) && navItems(r).length);
+      const row = cur.closest('.set-row');
+      const pick = (r) => $('input[type="range"]', r) || $('button.is-on', r) || navItems(r)[0];
+      let target = null;
+      if (row) {
+        const i = rows.indexOf(row) + (dir === 'down' ? 1 : -1);
+        if (i >= 0 && i < rows.length) target = pick(rows[i]);
+        else if (i < 0) target = $('.set-tab.is-on', L);
+      } else if (dir === 'down' && cur.classList.contains('set-tab') && rows.length) target = pick(rows[0]);
+      else if (dir === 'up' && cur.closest('footer') && rows.length) target = pick(rows[rows.length - 1]);
+      if (target) { navFocus(target); return; }
+    }
+    const a = cur.getBoundingClientRect();
+    const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    let best = null, bestScore = Infinity;
+    for (const el of navItems(L)) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - ax, dy = r.top + r.height / 2 - ay;
+      let main, cross;
+      if (dir === 'up') { if (dy > -4) continue; main = -dy; cross = Math.abs(dx); }
+      else if (dir === 'down') { if (dy < 4) continue; main = dy; cross = Math.abs(dx); }
+      else if (dir === 'left') { if (dx > -4) continue; main = -dx; cross = Math.abs(dy); }
+      else { if (dx < 4) continue; main = dx; cross = Math.abs(dy); }
+      const score = main + cross * 2.5;
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    if (best) navFocus(best);
+  }
+  function navSelectSlot(el) {
+    invSel = +el.dataset.slot;
+    $$('.sl', invEl).forEach((x) => x.classList.toggle('is-sel', +x.dataset.slot === invSel));
+    renderDetail();
+    snd('ui_click');
+  }
+  // Menus that already have arrow-key handling get synthetic keys; the rest
+  // use spatial focus navigation.
+  const keyMenus = () => !confirmResolve && !overlay && (screen === 'title' || screen === 'pause');
+  function gamepadNav(action) {
+    const cur = navCurrent();
+    const letterboxed = screen === 'none' && letterboxOn;
+    switch (action) {
+      case 'up': case 'down': case 'left': case 'right': {
+        if (letterboxed) return;
+        if (keyMenus()) { sendKey('Arrow' + action[0].toUpperCase() + action.slice(1)); return; }
+        if (cur && cur.matches('input[type="range"]') && (action === 'left' || action === 'right')) {
+          const step = +cur.step || 0.01, min = +cur.min, max = +cur.max;
+          const v = Math.min(max, Math.max(min, +cur.value + (action === 'left' ? -step : step)));
+          cur.value = String(+v.toFixed(4));
+          cur.dispatchEvent(new Event('input', { bubbles: true }));
+          snd('ui_hover');
+          return;
+        }
+        navSpatial(action);
+        return;
+      }
+      case 'accept':
+        if (letterboxed) { sendKey('Escape'); return; }
+        if (cur && cur.classList.contains('sl')) { navSelectSlot(cur); return; }
+        if (cur && cur.matches('.diff-card')) { sendKey('Enter'); return; }
+        if (cur && cur.tagName === 'BUTTON') { cur.click(); return; }
+        if (keyMenus() || screen === 'death') { sendKey('Enter'); return; }
+        navFocus(navDefault());
+        return;
+      case 'back':
+        sendKey('Escape');
+        return;
+      case 'menu':
+        if (letterboxed || overlay || screen === 'pause' || screen === 'settings' || screen === 'controls' || screen === 'credits') sendKey('Escape');
+        return;
+      case 'view':
+        if (overlay === 'map') sendKey('Escape');
+        return;
+      case 'inventory':
+        if (overlay === 'inventory') sendKey('Escape');
+        return;
+      case 'alt':
+        if (overlay === 'inventory' && invSel >= 0) act('inv-use');
+        return;
+      case 'prevTab': case 'nextTab':
+        if (screen === 'settings' && !overlay && !confirmResolve) sendKey(action === 'prevTab' ? 'PageUp' : 'PageDown');
+        return;
+    }
+  }
+  function gamepadMap(dx, dy, dz) {
+    if (overlay !== 'map') return;
+    if (dz) view.scale = clamp(view.scale * Math.exp(dz * 2.2), view.min, view.max);
+    view.cx += (dx * 700) / view.scale;
+    view.cz += (dy * 700) / view.scale;
+    clampView();
+    scheduleMap();
+  }
+
   applyLocalSettings();
   setLoading(0, 'Preparing the island');
 
   return {
     showScreen, setLoading, setHasSave, updateHUD, notify, subtitle, setObjectives, damage,
     openInventory, refreshInventory, openMap, closeOverlays: () => closeOverlays(false), isOverlayOpen,
+    setInputMode, gamepadNav, gamepadMap, mapOpen: () => overlay === 'map',
+    get inputMode() { return inputMode; },
     showDeath, showEnding, fade, letterbox, titleCard, flightHUD, setSettings,
     get screen() { return screen; },
     get settings() { return { ...S }; },

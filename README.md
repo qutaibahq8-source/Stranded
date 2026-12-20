@@ -12,9 +12,15 @@ The game streams about 55 MB of models and textures from `dist/assets/`, so it n
 npm run serve
 ```
 
-Then open http://localhost:8080 in Chrome, Edge or Firefox. Use a mouse and keyboard and turn the sound on.
+Then open http://localhost:8080 in Chrome, Edge or Firefox. Play with a mouse and keyboard or a controller (Xbox, PlayStation or any standard gamepad), and turn the sound on.
 
-**Performance:** Settings → Graphics has quality presets (Low to Ultra) plus separate switches for shadows, ambient occlusion, volumetric clouds and render scale. Settings → Display has a frame-rate limit (30 to 240 FPS, or the display's rate) and an FPS counter. A browser never draws faster than the display. The desktop app can, with VSync off. If the frame rate drops, lower Render scale first: it's the biggest single saving.
+**Resolution and frame rate:** the 3D scene is drawn at the **Render scale** (Settings → Graphics, 50% to 200% of your screen) and the interface always stays at your screen's resolution.
+- Below 100%, the scene is upscaled with a bicubic filter and AMD FidelityFX contrast-adaptive sharpening (RCAS), for higher frame rates.
+- Above 100%, it's supersampled: drawn larger and averaged down. 200% on a 4K screen draws a full 8K frame (7680 × 4320, the maximum). The **Cinematic** preset is Ultra at 150%.
+- **Dynamic resolution** lowers the scale during heavy moments to hold your frame-rate limit, using the GPU's own timer where the browser provides one (it always does in the desktop app), and raises it again when there's headroom.
+- Settings → Display has a frame-rate limit (30 to 240 FPS in a browser, up to 360 or unlimited in the desktop app with VSync off). The FPS counter shows frame time, CPU and GPU milliseconds and the resolution being drawn. A browser never draws faster than the display.
+
+If the frame rate drops, lower Render scale first: it's the biggest single saving.
 
 | Action | Keys |
 | --- | --- |
@@ -27,11 +33,14 @@ Then open http://localhost:8080 in Chrome, Edge or Firefox. Use a mouse and keyb
 | Inventory and crafting / map | Tab or I / M |
 | Pause, save, settings | Esc |
 
+With a controller: left stick moves (click it to sprint), right stick looks, **A** jumps, **B** crouches, **X** interacts or reloads, **Y** opens the inventory, **RT / LT** attack and aim, **LB / RB** change item, the D-pad uses items and opens the map, and **Menu** pauses. Menus and settings work with the D-pad or left stick, **A** and **B**. Settings → Controls has stick look speed and vibration. Button prompts switch to the controller as soon as you use it.
+
 **Flying out:** board the plane once all seven parts are installed and it holds three cans of fuel. Then:
 - Hold **W** for full throttle.
 - Past about 50 kt, raise the nose with **↓** or by moving the mouse up.
 - Bank with **A / D** and use the rudder with **Q / E**.
 - Climb above about 400 ft and leave the island behind.
+- With a controller: **RT / LT** throttle, left stick pitch and bank, **LB / RB** rudder.
 
 ## Where the parts are
 
@@ -90,7 +99,7 @@ To regenerate the models, install Blender's Python module (Python 3.13, `pip ins
 - runs offline and saves to files (Steam Cloud can sync them)
 - has Fullscreen and VSync options, and an uncapped frame rate with VSync off
 - adds Quit to desktop
-- unlocks seven Steam achievements
+- unlocks seven achievements on Steam and on the Epic Games Store (through the Epic Online Services SDK, which you add yourself: see the Epic guide)
 
 GitHub builds all three platforms: **Actions → Desktop builds → Run workflow**.
 

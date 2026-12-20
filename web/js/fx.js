@@ -4,7 +4,7 @@ import { makeSoftSprite, makeSmokeSprite } from './util/textures.js';
 import { heightAt } from './world/heightfield.js';
 
 class ParticlePool {
-  constructor(scene, max, texture, blending, renderOrder) {
+  constructor(scene, max, texture, blending, renderOrder, lit = false) {
     this.max = max;
     this.count = 0;
     this.p = new Float32Array(max * 3); this.v = new Float32Array(max * 3);
@@ -22,11 +22,17 @@ class ParticlePool {
     g.setAttribute('position', this.aPos); g.setAttribute('pcolor', this.aCol); g.setAttribute('psize', this.aSize); g.setAttribute('prot', this.aRot);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: texture }, uScale: { value: 600 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
+      uniforms: { uMap: { value: texture }, uScale: { value: 600 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 },
+        uLight: { value: new THREE.Color(1, 1, 1) }, uGlowPos: { value: new THREE.Vector3() }, uGlowCol: { value: new THREE.Color(0, 0, 0) }, uGlowR: { value: 1 } },
       transparent: true, depthWrite: false, blending,
+      // Smoke, steam, dust and spray (the lit pool) take the light falling on them: sun and sky from
+      // uLight, plus one local glow (the caldera lava) that fades with distance. Flames and sparks
+      // (the additive pool) are their own light.
       vertexShader: `attribute vec4 pcolor; attribute float psize; attribute float prot; uniform float uScale;
+        uniform vec3 uLight; uniform vec3 uGlowPos; uniform vec3 uGlowCol; uniform float uGlowR;
         varying vec4 vCol; varying float vRot; varying float vFogDepth;
         void main(){ vCol = pcolor; vRot = prot; vec4 mv = modelViewMatrix * vec4(position, 1.0); vFogDepth = -mv.z;
+          ${lit ? 'vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; float g = max(0.0, 1.0 - distance(wp, uGlowPos) / uGlowR); vCol.rgb *= uLight + uGlowCol * g * g;' : ''}
           gl_PointSize = psize * uScale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform sampler2D uMap; uniform vec3 fogColor; uniform float fogDensity; varying vec4 vCol; varying float vRot; varying float vFogDepth;
         void main(){ vec2 c = gl_PointCoord - 0.5; float s = sin(vRot), co = cos(vRot); c = mat2(co, -s, s, co) * c;
@@ -84,7 +90,7 @@ export class FX {
     const soft = makeSoftSprite(64, 0.0);
     const smoke = makeSmokeSprite(128, 3);
     this.add = new ParticlePool(scene, 2500, soft, THREE.AdditiveBlending, 6);
-    this.alpha = new ParticlePool(scene, 3000, smoke, THREE.NormalBlending, 5);
+    this.alpha = new ParticlePool(scene, 3000, smoke, THREE.NormalBlending, 5, true);
     // tracers
     this.tracerMax = 48;
     const tg = new THREE.BufferGeometry();
@@ -174,13 +180,19 @@ export class FX {
   }
 
   // Continuous emitters: kind = 'campfire' | 'torch' | 'steam' | 'smoke' | 'mist' | 'engineSmoke' | 'fire'
-  addEmitter(kind, pos, opts = {}) { const e = { kind, pos: pos.clone ? pos.clone() : new THREE.Vector3(pos.x, pos.y, pos.z), acc: 0, active: true, rate: opts.rate ?? 1, follow: opts.follow || null, offset: opts.offset || null }; this.emitters.push(e); return e; }
+  addEmitter(kind, pos, opts = {}) { const e = { kind, pos: pos.clone ? pos.clone() : new THREE.Vector3(pos.x, pos.y, pos.z), acc: 0, active: true, rate: opts.rate ?? 1, follow: opts.follow || null, offset: opts.offset || null, far: !!opts.far, radius: opts.radius ?? 1 }; this.emitters.push(e); return e; }
+  // light on the lit particles: sun + sky (linear RGB, scene units) and one local glow
+  setLighting(light, glowPos, glowCol, glowR) {
+    const u = this.alpha.mat.uniforms;
+    u.uLight.value.copy(light);
+    if (glowPos) { u.uGlowPos.value.copy(glowPos); u.uGlowCol.value.copy(glowCol); u.uGlowR.value = glowR; }
+  }
   removeEmitter(e) { const i = this.emitters.indexOf(e); if (i >= 0) this.emitters.splice(i, 1); }
 
   runEmitter(e, dt, camPos) {
     if (!e.active) return;
     if (e.follow) { e.pos.copy(e.offset || new THREE.Vector3()); e.follow.localToWorld(e.pos); }
-    if (camPos && e.pos.distanceToSquared(camPos) > 400 * 400) return;
+    if (camPos && !e.far && e.pos.distanceToSquared(camPos) > 400 * 400) return;
     const P = e.pos;
     e.acc += dt * e.rate;
     const r = Math.random;
@@ -199,6 +211,16 @@ export class FX {
         while (e.acc > 0.12) { e.acc -= 0.12;
           this.alpha.emit({ x: P.x + (r() - 0.5) * 1.5, y: P.y, z: P.z + (r() - 0.5) * 1.5, vx: (r() - 0.5) * 0.5, vy: 1.5 + r() * 1.5, vz: (r() - 0.5) * 0.5, life: 4 + r() * 3, size0: 1, size1: 6, c0: [0.85, 0.85, 0.82], alpha: 0.22, drag: 0.2 });
         } break;
+      case 'plume': {
+        // the caldera's gas column: wide, slow and tall, leaning with the wind
+        const R = e.radius, wx = this.wind?.x || 0, wz = this.wind?.z || 0;
+        // buoyant gas rises fast inside the crater and slows as it cools; it clears the ~110 m walls
+        // and spreads downwind as a broad, thinning plume
+        while (e.acc > 0.3) { e.acc -= 0.3;
+          const a = r() * 6.283, d = Math.sqrt(r()) * R;
+          this.alpha.emit({ x: P.x + Math.cos(a) * d, y: P.y + r() * 3, z: P.z + Math.sin(a) * d, vx: wx * 0.5 + (r() - 0.5) * 0.8, vy: 9 + r() * 4, vz: wz * 0.5 + (r() - 0.5) * 0.8, life: 34 + r() * 14, size0: 7 + r() * 4, size1: 48 + r() * 20, c0: [0.82, 0.81, 0.78], c1: [0.74, 0.74, 0.75], alpha: 0.15, drag: 0.055, spin: (r() - 0.5) * 0.12 });
+        } break;
+      }
       case 'mist':
         while (e.acc > 0.08) { e.acc -= 0.08;
           this.alpha.emit({ x: P.x + (r() - 0.5) * 6, y: P.y + r() * 1.5, z: P.z + (r() - 0.5) * 6, vx: -0.8 - r(), vy: 0.6 + r() * 0.8, vz: (r() - 0.5) * 0.8, life: 3 + r() * 2, size0: 1.5, size1: 5, c0: [0.92, 0.95, 0.97], alpha: 0.18, drag: 0.4 });

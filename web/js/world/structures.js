@@ -346,6 +346,44 @@ export class Structures {
     this.smuggler(lx - 6, lz + 8, { camp: 'lighthouse', weapon: 'pistol', patrolRadius: 12 });
   }
 
+  // Sulfur around a fumarole: a few overlapping crusts with ragged edges, draped over the ground,
+  // bright yellow at the vent fading to pale and ochre further out.
+  sulfurCrust(x, z, seed) {
+    const G = this.G;
+    this.sulfurMats ||= [0xd9c13a, 0xe6d987, 0xa88f2c].map((c, i) => {
+      const m = std(c, 0.92 - i * 0.05);
+      m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+      return m;
+    });
+    let s = seed * 9301 + 49297;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const y0 = heightAt(x, z);
+    for (let k = 0; k < 3; k++) {
+      // largest and lowest first (ochre), the bright yellow centre last and on top
+      const R = [2.2, 1.5, 1.0][k] * (0.75 + rnd() * 0.5);
+      const ox = k === 2 ? 0 : (rnd() - 0.5) * 1.6, oz = k === 2 ? 0 : (rnd() - 0.5) * 1.6;
+      const geo = new THREE.CircleGeometry(R, 18);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position, ph = rnd() * 6.28, ph2 = rnd() * 6.28;
+      for (let i = 0; i < pos.count; i++) {
+        let px = pos.getX(i), pz = pos.getZ(i);
+        if (i > 0) {   // ragged rim: two low harmonics of the angle
+          const a = Math.atan2(pz, px), f = 0.8 + 0.16 * Math.sin(a * 3 + ph) + 0.1 * Math.sin(a * 7 + ph2);
+          px *= f; pz *= f;
+        }
+        const wx = x + ox + px, wz = z + oz + pz;
+        pos.setXYZ(i, ox + px, heightAt(wx, wz) - y0 + 0.03 + k * 0.01, oz + pz);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, this.sulfurMats[[2, 1, 0][k]]);
+      mesh.position.set(x, y0, z);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = k;
+      mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
+      G.scene.add(mesh);
+    }
+  }
+
   // -------------------------------------------------------------- The Caldera (magneto)
   caldera() {
     const G = this.G, I = G.interact;
@@ -371,8 +409,10 @@ export class Structures {
       const vy = heightAt(vx, vz);
       const e = G.fx.addEmitter('steam', V(vx, vy + 0.2, vz), { rate: 0.6 + (i % 2) * 0.5 });
       this.vents.push({ x: vx, y: vy, z: vz, e });
-      const crust = new THREE.Mesh(new THREE.CircleGeometry(1.2, 10), std(0xb8a03a, 1.0)); crust.rotation.x = -Math.PI / 2; crust.position.set(vx, vy + 0.04, vz); crust.receiveShadow = true; G.scene.add(crust);
+      this.sulfurCrust(vx, vz, i);
     }
+    // the gas column over the lava, visible across the island and lit from below at night
+    G.fx.addEmitter('plume', V(LAVA.x, LAVA.level + 1, LAVA.z), { far: true, radius: LAVA.r * 0.55 });
     this.loops.push(G.audio.startLoop('lava', { position: V(LAVA.x, LAVA.level, LAVA.z), volume: 1 }));
   }
 

@@ -140,12 +140,40 @@ export const QUALITY_PRESETS = {
   medium: { renderScale: 1.0,  shadows: true,  shadowRes: 1024, bloom: true,  antialias: 'fxaa', vegetation: 0.6,  viewDistance: 1400, water: 'high', grass: true, clouds: 'low', ao: true },
   high:   { renderScale: 1.0,  shadows: true,  shadowRes: 2048, bloom: true,  antialias: 'smaa', vegetation: 0.85, viewDistance: 2200, water: 'high', grass: true, clouds: 'high', ao: true },
   ultra:  { renderScale: 1.0,  shadows: true,  shadowRes: 4096, bloom: true,  antialias: 'smaa', vegetation: 1.0,  viewDistance: 3200, water: 'high', grass: true, clouds: 'ultra', ao: true },
+  // Ultra rendered at 1.5x the screen in each direction and averaged down (2.25x the pixels).
+  cinematic: { renderScale: 1.5, shadows: true, shadowRes: 4096, bloom: true,  antialias: 'smaa', vegetation: 1.0,  viewDistance: 3200, water: 'high', grass: true, clouds: 'ultra', ao: true },
 };
+
+// ---------------------------------------------------------------------
+//  Render resolution. The canvas always matches the display (device
+//  pixels, at most 2 per CSS pixel). renderScale multiplies that for the
+//  3D scene: below 1 the scene is upscaled to the display with sharpening,
+//  above 1 it is supersampled and averaged down. The scene is never larger
+//  than 8K UHD (7680 x 4320) or the GPU's largest texture.
+// ---------------------------------------------------------------------
+export const RENDER_SCALE_MIN = 0.5, RENDER_SCALE_MAX = 2.0;
+export const MAX_RENDER_PIXELS = 7680 * 4320;
+export function renderRatios(w, h, scale, maxTex = 16384) {
+  const out = Math.min(globalThis.devicePixelRatio || 1, 2);
+  let pr = out * Math.min(RENDER_SCALE_MAX, Math.max(RENDER_SCALE_MIN, +scale || 1));
+  const px = w * h * pr * pr;
+  if (px > MAX_RENDER_PIXELS) pr *= Math.sqrt(MAX_RENDER_PIXELS / px);
+  pr = Math.min(pr, maxTex / Math.max(1, w, h));
+  return { out, pr, w: Math.round(w * pr), h: Math.round(h * pr), outW: Math.round(w * out), outH: Math.round(h * out) };
+}
+// "3840×2160 4K" (the name of a standard height within 3%)
+export function resolutionLabel(w, h) {
+  const names = [[4320, '8K'], [2880, '5K'], [2160, '4K'], [1440, 'QHD'], [1080, 'FHD'], [720, 'HD']];
+  const n = names.find(([sh]) => Math.abs(h - sh) / sh < 0.03);
+  return `${w}×${h}${n ? ' ' + n[1] : ''}`;
+}
 
 export const DEFAULT_SETTINGS = {
   // graphics
-  quality: 'high',          // 'low' | 'medium' | 'high' | 'ultra' | 'custom'
-  renderScale: 1.0,         // 0.5 .. 1.0 (x devicePixelRatio, capped at 2)
+  quality: 'high',          // 'low' | 'medium' | 'high' | 'ultra' | 'cinematic' | 'custom'
+  renderScale: 1.0,         // 0.5 .. 2.0 x display resolution (see renderRatios)
+  sharpening: 0.5,          // 0 .. 1, contrast-adaptive sharpening after scaling
+  dynamicRes: false,        // lower renderScale automatically to hold the frame-rate target
   shadows: true,
   shadowRes: 2048,          // 1024 | 2048 | 4096
   bloom: true,
@@ -173,6 +201,8 @@ export const DEFAULT_SETTINGS = {
   mouseSensitivity: 1.0,    // 0.2 .. 3.0
   invertY: false,
   toggleCrouch: false,
+  gamepadSensitivity: 1.0,  // 0.3 .. 2.5, right-stick turn rate
+  gamepadRumble: true,
   // gameplay
   difficulty: 'castaway',
   headBob: true,
@@ -185,6 +215,14 @@ export const CONTROLS = [
   ['C', 'Crouch'], ['E', 'Interact / pick up'], ['Left click', 'Attack / fire / gather'],
   ['Right click', 'Aim'], ['R', 'Reload'], ['1 - 6', 'Hotbar'], ['Tab', 'Inventory & crafting'],
   ['M', 'Map'], ['F', 'Use held item (eat, drink, bandage)'], ['Q', 'Holster'], ['Esc', 'Pause'],
+];
+
+// Gamepad layout (standard mapping). Labels use Xbox names; [glyph, action].
+export const GAMEPAD_CONTROLS = [
+  ['LS', 'Move · click to sprint'], ['RS', 'Look'], ['A', 'Jump / swim up'], ['B', 'Crouch / dive'],
+  ['X', 'Interact · reload'], ['Y', 'Inventory & crafting'], ['RT', 'Attack / fire / gather'], ['LT', 'Aim'],
+  ['LB RB', 'Previous / next item'], ['UP', 'Use held item'], ['DOWN', 'Holster'], ['LEFT', 'Map'],
+  ['MENU', 'Pause'], ['FLY', 'Flying: left stick steer · RT/LT throttle · LB/RB rudder'],
 ];
 
 export const LOADING_TIPS = [

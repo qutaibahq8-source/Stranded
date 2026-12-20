@@ -20,6 +20,7 @@ import { Weather } from './world/weather.js';
 import { Structures } from './world/structures.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
+import { GamepadInput } from './gamepad.js';
 import { Post } from './post.js';
 import { Player } from './player.js';
 import { Inventory } from './inventory.js';
@@ -106,17 +107,84 @@ scene.add(camera);
 G.scene = scene; G.camera = camera;
 
 const input = new Input(canvas);
+const gamepad = new GamepadInput({ input, ui, G });
+G.gamepad = gamepad;
 G.input = input;
 let post = null;
 
+// The canvas matches the display; the scene renders at the render scale (lowered by dynamic
+// resolution when it is on) and the post chain's resample pass maps one onto the other.
 function resize() {
   const w = innerWidth, h = innerHeight;
-  const pr = Math.min(devicePixelRatio || 1, 2) * clamp(G.settings.renderScale || 1, 0.5, 1);
-  renderer.setPixelRatio(pr);
+  const top = G.settings.renderScale || 1;
+  if (drs.top !== top) { drs.top = top; drs.scale = top; }   // a new choice in Settings starts from the top again
+  const scale = G.settings.dynamicRes ? Math.min(drs.scale, top) : top;
+  const r = DATA.renderRatios(w, h, scale, renderer.capabilities.maxTextureSize);
+  renderer.setPixelRatio(r.out);
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  post?.setSize(w, h, pr);
-  G.fx?.setViewport(h * pr, camera.fov);
+  post?.setSize(w, h, r.pr, r.out);
+  G.fx?.setViewport(h * r.pr, camera.fov);
+  if (G.water) G.water.renderHeight = r.h;
+  G.render = { ...r, scale };
+}
+
+// Dynamic resolution. Once a second, compare how long frames take with the budget for the target
+// frame rate (the frame-rate limit, or 60 when it follows the display). The GPU's own time is used
+// when the browser exposes a GPU timer; otherwise the time between frames. Over budget steps the
+// scale down; well under steps it back up, never past the render scale chosen in Settings. The
+// scale only drops while the GPU is the bottleneck: when the CPU is, fewer pixels would not help.
+const drs = { scale: 1, top: 0, n: 0, frame: 0, cpu: 0, gpu: 0, gpuN: 0, t: 0 };
+function updateDynamicRes(frameMs, cpuMs) {
+  const S = G.settings;
+  if (!S.dynamicRes || (G.state !== 'playing' && G.state !== 'flight')) { drs.n = drs.frame = drs.cpu = drs.t = 0; return; }
+  drs.n++; drs.frame += frameMs; drs.cpu += cpuMs; drs.t += frameMs;
+  if (drs.t < 1000) return;
+  const frame = drs.frame / drs.n, cpu = drs.cpu / drs.n, gpu = drs.gpuN ? drs.gpu / drs.gpuN : 0;
+  drs.n = drs.frame = drs.cpu = drs.t = drs.gpu = drs.gpuN = 0;
+  const budget = 1000 / (S.maxFps > 0 ? S.maxFps : 60);
+  const top = clamp(S.renderScale || 1, DATA.RENDER_SCALE_MIN, DATA.RENDER_SCALE_MAX);
+  const cur = Math.min(drs.scale, top);
+  const load = gpu || frame;          // what more or fewer pixels would change
+  let next = cur;
+  // GPU-bound when the GPU's time is at least the CPU's, or (no timer) frames take well over the CPU time
+  const gpuBound = gpu ? gpu > cpu * 0.9 : cpu < frame * 0.75;
+  if (load > budget * 1.06 && gpuBound) next = cur - (load > budget * 1.4 ? 0.15 : 0.05);
+  else if (load < budget * (gpu ? 0.72 : 0.8)) next = cur + 0.05;
+  next = Math.round(clamp(next, DATA.RENDER_SCALE_MIN, top) * 20) / 20;
+  if (next !== cur) { drs.scale = next; resize(); }
+}
+
+// GPU time per frame from EXT_disjoint_timer_query_webgl2, where the browser offers it (Chromium
+// on desktop does, so the Electron build always has it). Results arrive a few frames late.
+const gpuTimer = { ext: undefined, queue: [], ms: 0, active: null };
+function gpuBegin() {
+  const gl = renderer.getContext();
+  if (gpuTimer.ext === undefined) gpuTimer.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') || false;
+  const ext = gpuTimer.ext;
+  if (!ext || gpuTimer.active) return;
+  const q = gl.createQuery();
+  gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+  gpuTimer.active = q;
+}
+function gpuEnd() {
+  const gl = renderer.getContext(), ext = gpuTimer.ext;
+  if (!ext || !gpuTimer.active) return;
+  gl.endQuery(ext.TIME_ELAPSED_EXT);
+  gpuTimer.queue.push(gpuTimer.active); gpuTimer.active = null;
+  const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+  while (gpuTimer.queue.length) {
+    const q = gpuTimer.queue[0];
+    if (!disjoint && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+    gpuTimer.queue.shift();
+    if (!disjoint) {
+      const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      gpuTimer.ms = gpuTimer.ms ? gpuTimer.ms * 0.9 + ms * 0.1 : ms;
+      drs.gpu += ms; drs.gpuN++;
+    }
+    gl.deleteQuery(q);
+  }
+  if (gpuTimer.queue.length > 8) gpuTimer.queue.splice(0, gpuTimer.queue.length - 8).forEach((q) => gl.deleteQuery(q));
 }
 addEventListener('resize', resize);
 
@@ -205,6 +273,7 @@ function applySettings(s, first = false) {
   if (G.sky) { G.sky.setShadowQuality(!!S.shadows, S.shadowRes || 2048); G.sky.setShadowExtent(S.shadowRes >= 4096 ? 140 : S.shadowRes >= 2048 ? 110 : 80); }
   G.clouds?.setQuality(S.clouds || 'high');
   if (post) {
+    post.setSharpen(S.sharpening ?? 0.5);
     post.setBloom(!!S.bloom);
     post.setAA(S.antialias || 'none');
     post.setAO(S.ao !== false);
@@ -246,6 +315,9 @@ async function boot() {
   // photo-scanned cliffs, boulders, driftwood and deadwood (Poly Haven, CC0)
   G.cc0 = new CC0Scatter(scene, collision);
   await G.cc0.build((p) => prog(0.72, 0.8)(p, 'Placing rocks'));
+  // Trees, plants and rocks are placed through instance matrices; the meshes themselves never move.
+  // Freezing their object matrices stops three.js recomputing ~1,850 world matrices every frame.
+  for (const root of [veg.group, G.cc0.group]) root?.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
 
   ui.setLoading(0.8, 'Gathering the Red Tide');
   await tick0();
@@ -391,7 +463,7 @@ function startPlaying(fresh) {
   checkObjectives(true);
   if (fresh) {
     setTimeout(() => G.state === 'playing' && ui.notify('New objective: Find the plane', 'objective'), 900);
-    setTimeout(() => G.state === 'playing' && ui.notify('Click to look around. WASD to move, E to interact, Tab for inventory.', 'info'), 4200);
+    setTimeout(() => G.state === 'playing' && ui.notify(gamepad.mode === 'gamepad' ? 'Left stick to move, right stick to look. X to interact, Y for inventory.' : 'Click to look around. WASD to move, E to interact, Tab for inventory.', 'info'), 4200);
   }
 }
 
@@ -606,7 +678,7 @@ bus.on('plane:escaped', async () => {
 });
 
 // ---------------------------------------------------------------- per-frame
-let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60, ambT = 0, hudT = 0;
+let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60, ambT = 0, hudT = 0, cpuAvg = 0;
 let orbitT = 0;
 
 function setTitleCamera(dt) {
@@ -628,10 +700,25 @@ function updateWorld(dt) {
   G.terrain.update(dt, G.time, G.sky.sunFactor);
   G.veg.update(dt, G.time, camera, G.weather.state.wind);
   G.cc0?.update(camera, dt);
+  // smoke and steam take the scene's light (a white scatterer under the sun, sky and any lightning)
+  // and the caldera's glow; the plume leans with the trade wind, the way the clouds drift
+  const sk = G.sky;
+  _fxLight.copy(sk.sun.color).multiplyScalar(sk.sun.intensity * 0.5)
+    .add(_fxC.copy(sk.hemi.color).lerp(sk.hemi.groundColor, 0.4).multiplyScalar(sk.hemi.intensity))
+    .add(_fxC.copy(sk.flashLight.color).multiplyScalar(sk.flashLight.intensity * 0.5))
+    .multiplyScalar(FX_LIGHT_K / Math.PI);
+  const lavaI = G.water.lavaLight ? G.water.lavaLight.intensity / 260 : 0;
+  G.fx.setLighting(_fxLight, _fxGlowPos, _fxC.setRGB(0.5 * lavaI, 0.14 * lavaI, 0.028 * lavaI), 210);
+  G.water.lavaUniforms?.uAmb.value.copy(_fxLight);
+  const wind = 1 + (G.weather.state.wind || 0.6) * 2 + G.weather.state.storm * 4;
+  _fxWind.x = -0.91 * wind; _fxWind.z = -0.4 * wind; G.fx.wind = _fxWind;
   G.fx.update(dt, camera, scene.fog);
   G.structures?.update(dt, G.time);
   G.interact.update(dt, G.time);
 }
+
+const FX_LIGHT_K = 1.6;   // brings a white puff at midday to about the brightness it had before it was lit
+const _fxLight = new THREE.Color(), _fxC = new THREE.Color(), _fxGlowPos = new THREE.Vector3(LAVA.x, LAVA.level + 6, LAVA.z), _fxWind = { x: 0, z: 0 };
 
 let lastDraw = 0;
 function frame(now) {
@@ -650,7 +737,16 @@ function frame(now) {
   last = now;
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
+  try { gamepad.poll(dt); } catch (e) { console.error(e); }
+  // timing for the FPS readout and dynamic resolution (the GPU queries only while one of them is on)
+  const timed = G.settings.showFps || G.settings.dynamicRes;
+  const t0 = performance.now();
+  if (timed) gpuBegin();
   try { tick(dt); } catch (e) { console.error(e); }
+  if (timed) gpuEnd();
+  const cpuMs = performance.now() - t0;
+  cpuAvg = cpuAvg * 0.9 + cpuMs * 0.1;
+  updateDynamicRes(dt * 1000, cpuMs);
   input.endFrame();
 }
 
@@ -726,6 +822,7 @@ function tickPlaying(dt) {
   // interaction
   const eye = P.eyePos(_v), fwd = P.forward(_v2);
   const it = overlay ? null : G.interact.pick(eye, fwd, 3.0);
+  G.lookTarget = it; // gamepad X interacts when something is targeted, otherwise reloads
   if (it && input.pressed('KeyE')) it.onUse();
 
   // discovery of places
@@ -782,7 +879,7 @@ function updateHUD(it) {
     ammo: W.ammoInfo(), weaponName: W.id ? ITEMS[W.id]?.name : '', hotbar, activeSlot: W.slot,
     crosshair: W.hitmarker > 0 ? 'hit' : P.aiming ? 'aim' : 'default',
     interact: it ? { text: it.label(), key: 'E' } : null,
-    progress: prog, fps: G.settings.showFps ? Math.round(fps) : null, stealth, bossBar,
+    progress: prog, fps: G.settings.showFps ? Math.round(fps) : null, perf: G.settings.showFps ? { cpu: cpuAvg, gpu: gpuTimer.ms, w: G.render?.w, h: G.render?.h, scale: G.render?.scale } : null, stealth, bossBar,
   });
 }
 
