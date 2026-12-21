@@ -36,6 +36,12 @@ Run: `npm run assets` (Blender) then `npm run build`. Blender runs headless thro
 - `regions.js`: planting plans shared by vegetation and buildings: `CLEARINGS` (no plants), `plantationPalms()` (estate rows) and `mangroveTrees()` (cached; the vegetation pass sets `planted` on the trees it drew, so their prop roots match).
 - `materials.js`: procedural tileable surfaces (rust, painted steel, tin, weatherboard, timber, concrete, thatch, weave, navy paint) with albedo, normal and roughness maps. `surface(kind, opts)` returns a material; `boxMetres()` gives box UVs in metres.
 - `outposts.js`: builds the new places from code (`Outposts`, created by `Structures.build()`): the estate, Radio Ridge, the Stilt Village, mangrove roots, the trawler, Motu Iti and the Catalina. Each building is merged per material (`bake`) and added to collision. `update()` blinks the mast beacon.
+- `life.js`: ambient life (`AmbientLife`, built in `main.js` after `Structures`, updated every frame after it, hidden during the opening cutscene).
+  - Birds: one `InstancedMesh` per species (frigate, booby, tern, plover, heron, bat; six draw calls). Geometry is built from code, with wings flapped in the vertex shader. The per-instance `aAnim` attribute holds flap phase, amplitude and fold; legs swing back in flight.
+  - Behaviour is per bird on the CPU: soaring circles, booby plunge-dives, tern wandering, shorebird flocks and herons that flush and resettle. A `weapon:fired` event flushes birds within 90 m.
+  - Fireflies are a `Points` cloud placed on the nearest mangrove trees. Jumping fish are a small instanced pool.
+  - `PatrolBoat` (the `speedboat` GLB on a smoothed loop in water deeper than 12 m outside the reef) and `CargoShip` (built from boxes and an extruded hull) each have a `Wake` (foam ribbons that ride `water.waveHeight`) and navigation lights.
+  - The sounds are in `audio.js`: `tern_call`, `booby_call`, `plover_call`, `heron_croak`, `bird_flush`, `bat_chitter`, `ship_horn`, the `outboard` loop and the `mangrove` ambience layer (`setAmbience({ mangrove })`).
 - The terrain height texture is RGBA half float: r = height, g = metres outside the reef crest, b = sheltered mangrove water (no surf, brown water). The terrain control map's alpha is coral under water and mangrove mud above it.
 - New points of interest are in `data.js` `POIS` with a `region`. Discovering every one emits `poi:discovered` with `count === total`, which unlocks `ACH_EXPLORER` on desktop.
 

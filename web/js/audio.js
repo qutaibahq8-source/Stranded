@@ -521,6 +521,70 @@ const SOUNDS = {
     return 2.3;
   } },
 
+  // ---------------- wildlife ----------------
+  // brown noddy's low rasping "karrk", or the white tern's nasal, buzzy "heech heech"
+  tern_call: { bus: 'amb', send: 0.25, dist: 45, fn(v, t, p) {
+    if (chance(0.5)) {
+      const f = rand(380, 520) * p;
+      v.tone(t, { type: 'sawtooth', f, f2: f * 0.78, glide: 0.2, ft: 'bandpass', ff: f * 3.2, q: 2.2, a: 0.012, d: 0.22, g: 0.32, vib: [rand(55, 75), f * 0.12] });
+      return 0.4;
+    }
+    const n = 1 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < n; i++) { const f = rand(1500, 1900) * p; v.tone(t + i * rand(0.16, 0.24), { type: 'square', f, f2: f * 1.12, glide: 0.08, ft: 'bandpass', ff: f * 1.5, q: 3, a: 0.006, d: 0.1, g: 0.16, vib: [rand(90, 130), f * 0.05] }); }
+    return 0.8;
+  } },
+  // brown booby: the male's thin descending whistle, the female's honking quack
+  booby_call: { bus: 'amb', send: 0.25, dist: 50, fn(v, t, p) {
+    if (chance(0.5)) { const f = rand(1900, 2400) * p; v.tone(t, { f, f2: f * 0.7, glide: 0.45, a: 0.03, d: 0.45, g: 0.15, vib: [rand(6, 9), 40] }); return 0.6; }
+    const n = 2 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < n; i++) { const f = rand(240, 320) * p; v.tone(t + i * 0.22, { type: 'sawtooth', f, f2: f * 0.85, glide: 0.12, ft: 'bandpass', ff: 900, q: 1.6, a: 0.01, d: 0.13, g: 0.28 }); }
+    return 1;
+  } },
+  // Pacific golden plover's "chu-weet", or a wandering tattler's ringing trill
+  plover_call: { bus: 'amb', send: 0.2, dist: 40, fn(v, t, p) {
+    if (chance(0.6)) {
+      v.tone(t, { f: 2300 * p, f2: 2100 * p, glide: 0.06, a: 0.005, d: 0.07, g: 0.18 });
+      v.tone(t + 0.1, { f: 2500 * p, f2: 3500 * p, glide: 0.12, a: 0.01, d: 0.14, g: 0.24 });
+      return 0.4;
+    }
+    const n = 5 + ((Math.random() * 5) | 0), f = rand(2600, 3000) * p;
+    for (let i = 0; i < n; i++) v.tone(t + i * 0.065, { f: f * (1 - i * 0.012), a: 0.003, d: 0.04, g: 0.16 });
+    return 0.8;
+  } },
+  // reef heron flushed: a harsh, guttural "kraak"
+  heron_croak: { bus: 'amb', send: 0.3, dist: 70, fn(v, t, p) {
+    const f = rand(300, 380) * p;
+    v.tone(t, { type: 'sawtooth', f, f2: f * 0.75, glide: 0.3, ft: 'bandpass', ff: 800, q: 1.2, a: 0.01, d: 0.32, g: 0.42, vib: [rand(28, 40), f * 0.25] });
+    v.burst(t, { kind: 'pink', ft: 'bandpass', f: 1200, q: 1, a: 0.01, d: 0.25, g: 0.1 });
+    return 0.6;
+  } },
+  // a flock lifting off: a clatter of wingbeats falling away
+  bird_flush: { bus: 'amb', send: 0.15, dist: 35, fn(v, t, p) {
+    const n = 10 + ((Math.random() * 8) | 0), rate = rand(11, 16) / p;
+    for (let i = 0; i < n; i++) {
+      const tt = t + (i / rate) * rand(0.85, 1.15);
+      v.burst(tt, { kind: 'pink', ft: 'bandpass', f: rand(700, 1400) * p, q: 0.8, a: 0.004, d: 0.05, g: 0.5 * (1 - i / n) ** 1.2 + 0.05, pan: rand(-0.4, 0.4) });
+    }
+    return 1.2;
+  } },
+  // flying foxes squabbling: shrill squeaks and scolding chatter
+  bat_chitter: { bus: 'amb', send: 0.2, dist: 40, fn(v, t, p) {
+    const n = 3 + ((Math.random() * 6) | 0);
+    let tt = t;
+    for (let i = 0; i < n; i++) {
+      const f = rand(1700, 3200) * p, d = rand(0.04, 0.16);
+      v.tone(tt, { type: chance(0.5) ? 'sawtooth' : 'square', f, f2: f * rand(0.7, 1.3), glide: d, ft: 'bandpass', ff: f * 1.4, q: 2, a: 0.004, d, g: 0.2, vib: [rand(40, 90), f * 0.06] });
+      tt += d + rand(0.01, 0.09);
+    }
+    return tt - t + 0.2;
+  } },
+  // a ship's whistle far out to sea: two deep reeds a fifth apart
+  ship_horn: { bus: 'amb', send: 0.6, dist: 1500, fn(v, t, p) {
+    const d = rand(2.6, 3.4);
+    for (const [f, g] of [[72 * p, 0.5], [108 * p, 0.35], [144 * p, 0.12]]) v.tone(t, { type: 'sawtooth', f, ft: 'lowpass', ff: 520, q: 0.9, a: 0.15, h: d, d: 0.9, g, vib: [4.5, 0.4] });
+    return d + 1.2;
+  } },
+
   // ---------------- destruction ----------------
   explosion: { send: 0.6, dist: 250, fn(v, t, p) {
     v.tone(t, { f: 75 * p, f2: 24, glide: 0.55, a: 0.003, d: 0.95, g: 0.95, shape: 4 });
@@ -680,6 +744,48 @@ const LOOPS = {
       },
     };
   } },
+  // the smugglers' boat: twin V6 four-stroke outboards (three firings a revolution), the prop and exhaust
+  // bubbling under the cowls, water rushing past and the hull slapping across the chop
+  outboard: { dist: 160, send: 0.1, build(e, L, P) {
+    const t = L.t;
+    const fire = L.osc('sawtooth', 90), fire2 = L.osc('sawtooth', 91.3), sh = L.shaper(2.5), lp = L.filter('lowpass', 700, 1.1);
+    const fg = L.gain(0.22), fg2 = L.gain(0.18);
+    fire.connect(fg); fire2.connect(fg2); fg.connect(sh); fg2.connect(sh); sh.connect(lp);
+    const am = L.gain(0.7), amL = L.osc('sine', 30), amD = L.gain(0.25);
+    amL.connect(amD); amD.connect(am.gain); lp.connect(am);
+    const whine = L.osc('triangle', 900), wbp = L.filter('bandpass', 900, 6), wg = L.gain(0.03);
+    whine.connect(wbp); wbp.connect(wg); wg.connect(L.input);
+    const bub = L.noiseSrc('brown'), blp = L.filter('lowpass', 320, 0.8), bg = L.gain(0.35);
+    bub.connect(blp); blp.connect(bg); bg.connect(L.input);
+    const rush = L.noiseSrc('pink', 1, true), rbp = L.filter('bandpass', 1100, 0.5), rg = L.gain(0.12);
+    rush.connect(rbp); rbp.connect(rg); rg.connect(L.input);
+    const master = L.gain(0.6); am.connect(master); master.connect(L.input);
+    for (const s of [fire, fire2, amL, whine, bub, rush]) L.start(s, t);
+    let thr = clamp(num(P.throttle, 0.6), 0, 1);
+    const apply = (tc) => {
+      const now = e.ctx.currentTime, rps = 13 + thr * 72;   // 800..5100 rpm
+      fire.frequency.setTargetAtTime(rps * 3, now, tc); fire2.frequency.setTargetAtTime(rps * 3 * 1.013, now, tc);
+      amL.frequency.setTargetAtTime(rps * 0.5, now, tc);
+      whine.frequency.setTargetAtTime(rps * 14, now, tc); wbp.frequency.setTargetAtTime(rps * 14, now, tc);
+      lp.frequency.setTargetAtTime(400 + thr * 1600, now, tc);
+      wg.gain.setTargetAtTime(0.01 + thr * 0.04, now, tc);
+      rg.gain.setTargetAtTime(0.04 + thr * 0.2, now, tc);
+      master.gain.setTargetAtTime(0.4 + thr * 0.4, now, tc);
+    };
+    apply(0.01);
+    let nextSlap = t + rand(0.3, 1);
+    return {
+      setParam(k, v) { if (k === 'throttle') { thr = clamp(num(v, thr), 0, 1); apply(0.6); } },
+      tick(now, until) {
+        while (nextSlap < until) {
+          const v = new Voice(e, L.input, nextSlap);
+          v.burst(nextSlap, { kind: 'pink', ft: 'lowpass', f: rand(500, 900), a: 0.005, d: rand(0.12, 0.25), g: 0.25 * thr + 0.04 });
+          v.tone(nextSlap, { f: rand(70, 110), f2: 45, glide: 0.15, a: 0.004, d: 0.18, g: 0.25 * thr });
+          nextSlap += rand(0.35, 1.1) / (0.5 + thr);
+        }
+      },
+    };
+  } },
   campfire: { dist: 14, send: 0.1, build(e, L) {
     const n = L.noiseSrc('brown'), lp = L.filter('lowpass', 420, 0.6), g = L.gain(0.32);
     const fl = L.osc('sine', 0.7), flg = L.gain(0.12); fl.connect(flg); flg.connect(g.gain);
@@ -828,7 +934,75 @@ function birdCall(e, L, t, vol) {
   }
 }
 
+// collared kingfisher: a loud, harsh "kek-kek-kek-kek" from the mangroves
+function kingfisher(e, L, t) {
+  const v = ambEvent(e, L, t, 0.4), pn = v.pan(rand(-0.9, 0.9));
+  pn.connect(v.input);
+  const n = 3 + ((Math.random() * 5) | 0), f = rand(2100, 2600);
+  for (let i = 0; i < n; i++) v.tone(t + i * rand(0.14, 0.18), { type: 'square', f: f * (1 - i * 0.01), f2: f * 0.8, glide: 0.06, ft: 'bandpass', ff: 3000, q: 1.5, a: 0.004, d: 0.07, g: 0.06, dest: pn });
+}
+
+// snapping shrimp: a sparse crackle of clicks baked into a looping stereo buffer
+function shrimpBuffer(ctx) {
+  const sr = ctx.sampleRate, len = sr * 3, buf = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    let i = 0;
+    while (i < len) {
+      i += Math.max(1, Math.floor((-Math.log(1 - Math.random()) * sr) / 45));
+      const a = Math.random() ** 2 * 0.9, dec = 4 + Math.random() * 18;
+      for (let k = 0; k < 50 && i + k < len; k++) d[i + k] += a * Math.exp(-k / dec) * (Math.random() * 2 - 1);
+    }
+  }
+  return buf;
+}
+
 const LAYERS = {
+  // under the mangroves: snapping shrimp in the mud, water lapping among the roots, kingfishers by day,
+  // crickets and the night heron's "kwok" after dark, and the odd mosquito at your ear
+  mangrove: { base: 0.5, build(e, L) {
+    const lap = L.noiseSrc('brown', 1, true), llp = L.filter('lowpass', 380, 0.6), lg = L.gain(0.22);
+    lap.connect(llp); llp.connect(lg); lg.connect(L.input);
+    const sh = e.ctx.createBufferSource();
+    sh.buffer = shrimpBuffer(e.ctx); sh.loop = true; sh._base = 1;
+    L.nodes.push(sh); L.bufs.push(sh);
+    const shp = L.filter('highpass', 2200, 0.7); L.shrimpG = L.gain(0.5);
+    sh.connect(shp); shp.connect(L.shrimpG); L.shrimpG.connect(L.input);
+    L.start(lap, L.t); L.start(sh, L.t);
+    L.nextLap = L.t + rand(0.5, 2); L.nextBird = L.t + rand(2, 6); L.nextInsect = L.t + rand(1, 4); L.nextHum = L.t + rand(20, 50);
+  }, tick(e, L, now, until) {
+    const night = clamp(e._amb.night || 0, 0, 1);
+    L.shrimpG.gain.setTargetAtTime(0.4 + night * 0.25, now, 2);
+    while (L.nextLap < until) {
+      const t = L.nextLap, v = ambEvent(e, L, t, 0.2);
+      if (chance(0.6)) { const f = rand(500, 1100); v.tone(t, { f, f2: f * rand(1.6, 2.4), glide: 0.04, a: 0.002, d: 0.06, g: rand(0.05, 0.13), pan: rand(-0.9, 0.9) }); }
+      else v.burst(t, { kind: 'pink', ft: 'bandpass', f: rand(350, 700), q: 0.9, a: rand(0.05, 0.12), d: rand(0.2, 0.4), g: rand(0.12, 0.24), pan: rand(-0.8, 0.8) });
+      L.nextLap += rand(0.25, 1.6);
+    }
+    while (L.nextBird < until) {
+      const t = L.nextBird;
+      if (night < 0.6) { if (chance(0.45)) kingfisher(e, L, t); else birdCall(e, L, t, 0.08); }
+      else if (chance(0.35)) {
+        const v = ambEvent(e, L, t, 0.4), f = rand(320, 420);
+        v.tone(t, { type: 'sawtooth', f, f2: f * 0.7, glide: 0.15, ft: 'bandpass', ff: 900, q: 1.5, a: 0.008, d: 0.16, g: 0.11, pan: rand(-0.9, 0.9) });
+      }
+      L.nextBird += rand(4, 12);
+    }
+    while (L.nextInsect < until) {
+      const t = L.nextInsect;
+      if (night > 0.3) {
+        const v = ambEvent(e, L, t, 0.15), f = rand(5200, 6800), n = 4 + ((Math.random() * 10) | 0), pn = v.pan(rand(-0.9, 0.9));
+        pn.connect(v.input);
+        for (let i = 0; i < n; i++) v.tone(t + i * 0.045, { f, a: 0.002, d: 0.025, g: 0.035 * night, dest: pn });
+      }
+      L.nextInsect += rand(0.3, 1.5);
+    }
+    while (L.nextHum < until) {
+      const t = L.nextHum, v = ambEvent(e, L, t), f = rand(480, 620), d = rand(1.2, 2.6);
+      v.tone(t, { type: 'sawtooth', f, f2: f * rand(0.9, 1.1), glide: d, ft: 'bandpass', ff: f * 2, q: 4, a: d * 0.45, d: d * 0.55, g: 0.02, vib: [rand(5, 9), 12], pan: rand(-1, 1) });
+      L.nextHum += rand(25, 70);
+    }
+  } },
   ocean: { base: 0.55, build(e, L) {
     const wash = L.noiseSrc('pink', 1, true), wl = L.filter('lowpass', 430, 0.3); L.washG = L.gain(0.2);
     wash.connect(wl); wl.connect(L.washG); L.washG.connect(L.input);
@@ -1370,7 +1544,7 @@ export class AudioEngine {
     this.ctx = null;
     this._offline = false;
     this._vol = { master: 0.8, music: 0.55, sfx: 0.9, ambience: 0.8 };
-    this._amb = { wind: 0, rain: 0, ocean: 0, jungle: 0, storm: 0, cave: 0, underwater: 0, night: 0 };
+    this._amb = { wind: 0, rain: 0, ocean: 0, jungle: 0, mangrove: 0, storm: 0, cave: 0, underwater: 0, night: 0 };
     this._ambApplied = {};
     this._lpos = { x: 0, y: 0, z: 0 };
     this._lfwd = { x: 0, y: 0, z: -1 };
@@ -1657,7 +1831,7 @@ export class AudioEngine {
     const a = this._amb, now = this.ctx.currentTime;
     const eff = {
       ocean: a.ocean, wind: Math.max(a.wind, a.storm * 0.85), rain: Math.max(a.rain, a.storm * 0.9),
-      storm: a.storm, jungle: a.jungle, cave: a.cave, underwater: a.underwater,
+      storm: a.storm, jungle: a.jungle, mangrove: a.mangrove * (1 - a.underwater), cave: a.cave, underwater: a.underwater,
     };
     for (const k of Object.keys(LAYERS)) {
       const lv = clamp(eff[k] || 0, 0, 1);

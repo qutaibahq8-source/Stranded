@@ -8,7 +8,7 @@ import { ITEMS, POIS, PLANE_PARTS, OBJECTIVES, WORLD, DEFAULT_SETTINGS, QUALITY_
 import { createUI } from './ui/ui.js';
 import { AudioEngine } from './audio.js';
 import { loadAssets, setMaxAnisotropy } from './assets.js';
-import { heightAt, normalAt, waterLevelAt, surfaceAt, LAVA, GRID } from './world/heightfield.js';
+import { heightAt, normalAt, waterLevelAt, surfaceAt, regionAt, LAVA, GRID } from './world/heightfield.js';
 import { Terrain } from './world/terrain.js';
 import { SkySystem } from './world/sky.js';
 import { VolumetricClouds } from './world/clouds.js';
@@ -18,6 +18,7 @@ import { CollisionWorld } from './world/collision.js';
 import { Vegetation } from './world/vegetation.js';
 import { Weather } from './world/weather.js';
 import { Structures } from './world/structures.js';
+import { AmbientLife } from './world/life.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
 import { GamepadInput } from './gamepad.js';
@@ -338,6 +339,8 @@ async function boot() {
   G.plane.build();
   G.structures = new Structures(G);
   G.structures.build();
+  G.life = new AmbientLife(G);
+  G.life.build();
   G.cutscene = new Cutscene(G);
 
   applySettings(G.settings, true);
@@ -714,6 +717,7 @@ function updateWorld(dt) {
   _fxWind.x = -0.91 * wind; _fxWind.z = -0.4 * wind; G.fx.wind = _fxWind;
   G.fx.update(dt, camera, scene.fog);
   G.structures?.update(dt, G.time);
+  G.life?.update(dt, G.time);
   G.interact.update(dt, G.time);
 }
 
@@ -897,8 +901,10 @@ function driveAmbience() {
   const inland = clamp((ground - 6) / 40, 0, 1) * clamp((600 - r) / 200, 0, 1);
   const P = G.player;
   const nearLava = Math.hypot(cam.x - LAVA.x, cam.z - LAVA.z) < 90 ? 1 : 0;
+  // under the mangroves: strongest down in the roots, gone once you are well above the canopy
+  const mangrove = st === 'flight' ? 0 : clamp((regionAt(cam.x, cam.z).mangroves - 0.35) / 0.4, 0, 1) * clamp(1 - (cam.y - Math.max(ground, 0) - 3) / 30, 0, 1);
   audio.setAmbience({
-    ocean: st === 'flight' ? 0.3 : coast, wind: clamp(0.25 + cam.y / 260 + W.wind * 0.2, 0, 1), jungle: inland * (1 - nearLava), night,
+    ocean: st === 'flight' ? 0.3 : coast, wind: clamp(0.25 + cam.y / 260 + W.wind * 0.2, 0, 1), jungle: inland * (1 - nearLava), mangrove, night,
     rain: W.rain, storm: W.storm, underwater: st === 'playing' && P.underwater ? 1 : 0, cave: 0,
   });
   if (st === 'playing') {

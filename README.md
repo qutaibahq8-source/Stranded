@@ -72,6 +72,13 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - **The mangroves** (south-west): tidal mud, creeks and prop-rooted mangrove trees, the deserted **Stilt Village** on its boardwalks and the trawler **Kaimana Maru** stuck in the silt.
   - **Motu Iti**: a palm islet on the reef, reached by wading across a sandbar, with a castaways' camp and a 1943 Catalina flying boat sunk in the shallows.
   - Every new place has stores to search and a note that tells part of its story.
+- **Wildlife and the sea around you:**
+  - Frigatebirds soar in thermals over the cliffs and the volcano. Brown boobies fish along the reef and plunge-dive with a splash. White terns and brown noddies flutter over the lagoon and the motu.
+  - Plovers and tattlers feed on the beaches and reef herons stalk the mud. They take off when you come close, run or fire a shot, and settle again further along the shore.
+  - Fruit bats come out at dusk. At night, fireflies flash in step in the mangrove trees.
+  - Fish jump and skip in the shallows.
+  - The Red Tide patrol boat circles outside the reef with its wake, its running lights and the sound of its outboards. It idles at the reef pass now and then.
+  - A container ship crosses the horizon and sounds its horn as it passes.
 - **Systems:**
   - Day/night cycle and changing weather.
   - Survival stats: health, hunger, thirst and stamina.
@@ -80,7 +87,7 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Smuggler AI with stealth, patrols, a sniper and a boss.
   - Boars and crabs.
 - **Interface:** map and journal notes, settings (graphics, audio, controls, accessibility) and save/continue.
-- **Audio:** fully procedural, with no audio files.
+- **Audio:** fully procedural, with no audio files. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night).
 
 ## Build from source
 
