@@ -42,6 +42,17 @@ With a controller: left stick moves (click it to sprint), right stick looks, **A
 - Climb above about 400 ft and leave the island behind.
 - With a controller: **RT / LT** throttle, left stick pitch and bank, **LB / RB** rudder.
 
+**Fishing:** craft a **Fishing Rod** (3 wood, 6 fiber, 1 scrap) and stand at the water's edge.
+- Hold the left mouse button (RT) to wind up and let go to cast. The longer you hold, the farther the float goes.
+- Wait for a bite. When something nibbles, the float twitches: don't strike yet. When it goes under, click (RT) to strike.
+- With a fish on, hold to reel while it rests and let go while it runs. The bar under the crosshair is the line tension: reel against a run and the line snaps; leave the line slack too long and the fish throws the hook. Bring it to your feet or into the shallows to land it.
+- Hold the button to wind the float in, or press R (X) to reel it straight back.
+- **Cut Bait** (from 1 raw fish or 1 raw meat) goes on the hook when you cast. Bites come about twice as fast and bigger fish take it. Fish also bite best at dawn and dusk.
+- The **spear** takes fish in the shallows or under water, and an **arrow** through a fish brings it in with the arrow. Move slowly: running, splashing or a gunshot sends fish flying.
+- A **Fish Trap** (6 wood, 10 fiber) set in knee-deep water catches small fish on its own while you do other things. Come back and press E to empty it, or E on an empty trap to pick it up.
+- Each fish gives one or more **Raw Fish**. Cook it at a campfire.
+- Ten species live in different water: mullet and bonefish on the sand flats, goatfish on the lagoon floor, parrotfish, surgeonfish and peacock groupers on the reef, trevally along the reef edge and the drop-off, mangrove jacks in the creeks, jungle perch in the pool under the falls, and giant trevally (up to 40 kg) in the reef pass. The pause menu keeps a catch log of every species, how many you've caught and the biggest.
+
 ## Where the parts are
 
 | Part | Location |
@@ -77,6 +88,7 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Plovers and tattlers feed on the beaches and reef herons stalk the mud. They take off when you come close, run or fire a shot, and settle again further along the shore.
   - Fruit bats come out at dusk. At night, fireflies flash in step in the mangrove trees.
   - Fish jump and skip in the shallows.
+  - Schools of ten kinds of fish swim the flats, the lagoon, the reef, the mangrove creeks and the waterfall pool, each in the water and the depth it would live in. They scatter when you come close.
   - The Red Tide patrol boat circles outside the reef with its wake, its running lights and the sound of its outboards. It idles at the reef pass now and then.
   - A container ship crosses the horizon and sounds its horn as it passes.
 - **Systems:**
@@ -84,10 +96,11 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Survival stats: health, hunger, thirst and stamina.
   - Crafting, campfires and respawn points.
   - Melee, bow and firearms.
+  - Fishing with a rod, spear, bow or traps, with a catch log.
   - Smuggler AI with stealth, patrols, a sniper and a boss.
   - Boars and crabs.
 - **Interface:** map and journal notes, settings (graphics, audio, controls, accessibility) and save/continue.
-- **Audio:** fully procedural, with no audio files. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night).
+- **Audio:** fully procedural, with no audio files. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night), and the fishing sounds (cast, float, bite, the reel's ratchet and drag, the line snapping).
 
 ## Build from source
 
@@ -111,7 +124,7 @@ To regenerate the models, install Blender's Python module (Python 3.13, `pip ins
 - runs offline and saves to files (Steam Cloud can sync them)
 - has Fullscreen and VSync options, and an uncapped frame rate with VSync off
 - adds Quit to desktop
-- unlocks eight achievements on Steam and on the Epic Games Store (through the Epic Online Services SDK, which you add yourself: see the Epic guide)
+- unlocks eleven achievements on Steam and on the Epic Games Store (through the Epic Online Services SDK, which you add yourself: see the Epic guide)
 
 GitHub builds all three platforms: **Actions → Desktop builds → Run workflow**.
 

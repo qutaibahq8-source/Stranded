@@ -192,8 +192,10 @@ export function makeWaterMaterial(heightTex, { level = 0, waves = 1, fresh = fal
 
         // ---- foam: shoreline wash, reef surf, storm whitecaps (lit like a rough white surface)
         float fn = texture2D(uFoam, uv * 0.08 + vec2(uTime * 0.01)).r * 0.6 + texture2D(uFoam, uv * 0.31 - vec2(uTime * 0.02)).g * 0.4;
-        float sd = min(hDepth, floorD);
-        float shore = (1.0 - smoothstep(0.0, 0.5, sd)) * (0.5 + 0.5 * sin(sd * 14.0 - uTime * 1.6 + fn * 4.0)) * (1.0 - 0.92 * calm);
+        // wash from the sea bed's own depth; whatever else is near the surface (rocks, posts, a fish) only
+        // gets a thin contact line where it breaks through, or it would be painted white from end to end
+        float shore = (1.0 - smoothstep(0.0, 0.5, hDepth)) * (0.5 + 0.5 * sin(hDepth * 14.0 - uTime * 1.6 + fn * 4.0)) * (1.0 - 0.92 * calm);
+        shore = max(shore, (1.0 - smoothstep(0.0, 0.05, floorD)) * 0.5 * (1.0 - calm));
         float reef = (1.0 - smoothstep(0.2, 1.6, hDepth)) * (1.0 - smoothstep(18.0, 40.0, abs(rD)));
         reef *= 0.45 + 0.55 * sin(rD * 0.21 - uTime * 1.3 + fn * 3.0);
         float caps = uStorm * smoothstep(0.62, 1.0, vCrest + fn * 0.3) * (1.0 - smoothstep(140.0, 460.0, dist));

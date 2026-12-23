@@ -521,6 +521,73 @@ const SOUNDS = {
     return 2.3;
   } },
 
+  // ---------------- fishing ----------------
+  // the rod whipping through the air, then line hissing off the spool
+  rod_cast: { send: 0.05, dist: 12, fn(v, t, p) {
+    v.burst(t, { ft: 'bandpass', f: 450 * p, f2: 1900 * p, sweep: 0.16, q: 1.4, a: 0.05, d: 0.18, g: 0.45 });
+    v.burst(t + 0.1, { ft: 'highpass', f: 5200, a: 0.02, d: 0.75, g: 0.1 });
+    let c = t + 0.1;
+    for (let i = 0; i < 12; i++) { v.burst(c, { ft: 'bandpass', f: rand(3300, 4000), q: 5, a: 0.0004, d: 0.007, g: 0.1 * (1 - i / 14) }); c += 0.03 + i * 0.012; }
+    return 1;
+  } },
+  // a small float landing: a plip and a couple of bubbles
+  bobber_plop: { send: 0.08, dist: 30, fn(v, t, p) {
+    v.tone(t, { f: 700 * p, f2: 1500 * p, glide: 0.04, a: 0.002, d: 0.07, g: 0.28 });
+    v.burst(t, { kind: 'pink', ft: 'lowpass', f: 1500, a: 0.002, d: 0.09, g: 0.3 });
+    for (let i = 0; i < 2; i++) { const f = rand(900, 1500) * p; v.tone(t + rand(0.05, 0.18), { f, f2: f * 1.6, glide: 0.04, a: 0.002, d: 0.045, g: 0.06 }); }
+    return 0.35;
+  } },
+  // a fish mouthing the bait: the float ticks on the water
+  fish_nibble: { send: 0.06, dist: 22, fn(v, t, p) {
+    v.tone(t, { f: 1100 * p, f2: 1700 * p, glide: 0.03, a: 0.001, d: 0.035, g: 0.12 });
+    v.burst(t, { ft: 'bandpass', f: 1800, q: 1.5, a: 0.001, d: 0.04, g: 0.12 });
+    if (chance(0.5)) v.tone(t + 0.09, { f: 1300 * p, f2: 2000 * p, glide: 0.03, a: 0.001, d: 0.03, g: 0.08 });
+    return 0.2;
+  } },
+  // the take: the float sucked under with a bloop
+  fish_take: { send: 0.1, dist: 30, fn(v, t, p) {
+    v.tone(t, { f: 320 * p, f2: 140 * p, glide: 0.12, a: 0.004, d: 0.17, g: 0.38 });
+    v.burst(t, { ft: 'bandpass', f: 800 * p, f2: 300, sweep: 0.2, q: 1.2, a: 0.004, d: 0.24, g: 0.32 });
+    for (let i = 0; i < 4; i++) { const f = rand(450, 1000) * p; v.tone(t + rand(0.06, 0.35), { f, f2: f * 1.7, glide: 0.05, a: 0.002, d: 0.05, g: 0.06 }); }
+    return 0.5;
+  } },
+  // line parting under load: a crack and the rod whipping back
+  line_snap: { send: 0.06, dist: 15, fn(v, t, p) {
+    v.burst(t, { ft: 'highpass', f: 2600, a: 0.0004, d: 0.035, g: 0.9 });
+    v.tone(t, { type: 'sawtooth', f: 2100 * p, f2: 420, glide: 0.06, ft: 'bandpass', ff: 1600, q: 2, a: 0.001, d: 0.07, g: 0.25 });
+    v.tone(t + 0.01, { type: 'triangle', f: 190 * p, f2: 120, glide: 0.3, a: 0.002, d: 0.32, g: 0.14, vib: [26, 12] });
+    v.burst(t + 0.02, { ft: 'bandpass', f: 900, f2: 300, sweep: 0.2, q: 1, a: 0.01, d: 0.2, g: 0.25 });
+    return 0.5;
+  } },
+  // a beaten fish thrashing at the surface
+  fish_thrash: { send: 0.1, dist: 35, fn(v, t, p) {
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const tt = t + i * rand(0.07, 0.14);
+      v.burst(tt, { ft: 'bandpass', f: rand(1000, 2400) * p, q: 0.9, a: 0.003, d: rand(0.06, 0.14), g: rand(0.25, 0.45) });
+      v.burst(tt, { kind: 'pink', ft: 'lowpass', f: 700, a: 0.002, d: 0.08, g: 0.25 });
+    }
+    for (let i = 0; i < 3; i++) { const f = rand(500, 1100) * p; v.tone(t + rand(0.05, 0.4), { f, f2: f * 1.7, glide: 0.04, a: 0.002, d: 0.05, g: 0.05 }); }
+    return 0.6;
+  } },
+  // a fish kicking in your hands: wet slaps
+  fish_flop: { send: 0.04, dist: 10, fn(v, t, p) {
+    let tt = t;
+    for (let i = 0; i < 4; i++) {
+      v.burst(tt, { kind: 'pink', ft: 'lowpass', f: rand(800, 1300) * p, a: 0.002, d: rand(0.04, 0.07), g: 0.4 * (1 - i * 0.18) });
+      v.tone(tt, { f: rand(120, 170) * p, a: 0.002, d: 0.04, g: 0.12 * (1 - i * 0.2) });
+      tt += rand(0.11, 0.22);
+    }
+    return 0.9;
+  } },
+  // lifting a wet rattan trap: the weave creaks, water pours out of it
+  trap_check: { send: 0.1, dist: 20, fn(v, t, p) {
+    v.burst(t, { ft: 'bandpass', f: 620 * p, q: 7, fpath: [[0.12, 780 * p], [0.25, 560 * p], [0.38, 700 * p]], a: 0.04, h: 0.2, d: 0.15, g: 0.18 });
+    v.burst(t + 0.15, { ft: 'bandpass', f: 1700, q: 0.8, ft2: 'lowpass', ff2: 3500, a: 0.08, h: 0.25, d: 0.5, g: 0.28 });
+    for (let i = 0; i < 6; i++) { const f = rand(700, 1600); v.tone(t + rand(0.3, 1.1), { f, f2: f * 1.5, glide: 0.04, a: 0.002, d: 0.05, g: 0.05 }); }
+    return 1.2;
+  } },
+
   // ---------------- wildlife ----------------
   // brown noddy's low rasping "karrk", or the white tern's nasal, buzzy "heech heech"
   tern_call: { bus: 'amb', send: 0.25, dist: 45, fn(v, t, p) {
@@ -817,6 +884,40 @@ const LOOPS = {
         next += -Math.log(1 - Math.random()) / 3.5;
       }
     } };
+  } },
+  // the rod's tin-can spool: a ratchet clicking as you wind, and the drag buzzing as a fish takes line
+  reel: { dist: 6, send: 0.03, build(e, L, P) {
+    let speed = clamp(num(P.speed, 0), 0, 1), drag = 0;
+    const wh = L.osc('triangle', 1700), wbp = L.filter('bandpass', 1700, 8), wg = L.gain(0);
+    wh.connect(wbp); wbp.connect(wg); wg.connect(L.input);
+    const hiss = L.noiseSrc('white'), hbp = L.filter('bandpass', 3200, 1.2), hg = L.gain(0);
+    hiss.connect(hbp); hbp.connect(hg); hg.connect(L.input);
+    L.start(wh, L.t); L.start(hiss, L.t);
+    let next = L.t;
+    const apply = () => {
+      const now = e.ctx.currentTime;
+      wg.gain.setTargetAtTime(drag * 0.14, now, 0.05);
+      hg.gain.setTargetAtTime(drag * 0.16 + speed * 0.02, now, 0.05);
+      wh.frequency.setTargetAtTime(1400 + drag * 900, now, 0.1);
+    };
+    return {
+      setParam(k, v) {
+        if (k === 'speed') speed = clamp(num(v, speed), 0, 1);
+        else if (k === 'drag') drag = clamp(num(v, drag), 0, 1);
+        else return;
+        apply();
+      },
+      tick(now, until) {
+        const rate = drag > 0.05 ? 14 + drag * 16 : speed > 0.05 ? 9 * speed : 0;
+        if (rate <= 0) { next = until; return; }
+        if (next < now) next = now;
+        while (next < until) {
+          const v = new Voice(e, L.input, next);
+          v.burst(next, { ft: 'bandpass', f: rand(2600, 3400), q: 5, a: 0.0004, d: 0.009, g: drag > 0.05 ? 1.1 : 0.75 });
+          next += (1 / rate) * rand(0.85, 1.15);
+        }
+      },
+    };
   } },
   waterfall: { bus: 'amb', dist: 70, send: 0.15, build(e, L) {
     const a = L.noiseSrc('pink', 1, true), alp = L.filter('lowpass', 2600, 0.5), ag = L.gain(0.5);

@@ -236,6 +236,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     <svg class="ring" viewBox="0 0 48 48" hidden><circle class="rg-bg" cx="24" cy="24" r="20"/><circle class="rg-fg" cx="24" cy="24" r="20" stroke-dasharray="125.66" stroke-dashoffset="125.66"/></svg>
   </div>
   <div class="hud-prog-lbl" hidden></div>
+  <div class="hud-fish" hidden><div class="fs-top"><span class="fs-key"></span><span class="fs-lbl"></span></div><div class="fs-bar" hidden><i></i><em></em></div><div class="fs-meta"><span class="fs-sub"></span><span class="fs-line"></span></div></div>
   <div class="hud-interact" hidden><kbd class="ik-kb">E</kbd>${gpCaps('X').replace('class="gp', 'class="ik-gp gp')}<span></span></div>
   <div class="hud-notes"></div>
   <div class="hud-vitals">
@@ -370,6 +371,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   <aside class="panel ps-log">
     <div class="pl-clock"><span class="eyebrow">Field log</span><span class="mono pl-time">DAY 1 · 06:24</span></div>
     <div class="pl-obj"></div>
+    <div class="pl-catch" hidden></div>
   </aside>
 </section>
 
@@ -562,7 +564,15 @@ export function createUI({ root, bus, settings, data } = {}) {
     box.innerHTML = objectives.length
       ? objectives.map((o) => objRowHTML(o)).join('')
       : '<div class="obj-row"><span class="or-label" style="color:var(--dim)">No active objectives</span></div>';
+    const cb = $('.pl-catch'), caught = catchLog.filter((x) => x.n > 0);
+    cb.hidden = !caught.length;
+    if (caught.length) {
+      cb.innerHTML = `<div class="pc-head"><span class="eyebrow">Catch log</span><span class="mono">${caught.length}/${catchLog.length} species</span></div>`
+        + catchLog.map((x) => (x.n ? `<div class="pc-row"><span class="pc-name">${esc(x.name)}</span><span class="pc-n mono">×${x.n}</span><span class="pc-best mono">${esc(x.bestText)}</span></div>` : '<div class="pc-row is-unknown"><span class="pc-name">Not yet caught</span><span class="pc-n mono">–</span><span class="pc-best mono"></span></div>')).join('');
+    }
   }
+  let catchLog = [];
+  function setCatchLog(list) { catchLog = Array.isArray(list) ? list : []; if (screen === 'pause') renderPauseLog(); }
 
   // ------------------------------------------------------- confirm
   function confirmDialog({ title, text, ok = 'Confirm', cancel = 'Cancel' }) {
@@ -929,6 +939,8 @@ export function createUI({ root, bus, settings, data } = {}) {
   const hbSlots = $$('.hb').map((el) => ({ el, ic: $('.hb-ic', el), n: $('.hb-n', el), d: $('.hb-d', el), di: $('.hb-d i', el), sig: '' }));
   const wpEl = $('.hud-weapon'), wpName = $('.wp-name', wpEl), wpAmmo = $('.wp-ammo', wpEl), wpMag = $('.wp-ammo b', wpEl), wpRes = $('.wp-ammo span', wpEl);
   const bossEl = $('.hud-boss'), bossName = $('.boss-name', bossEl), bossBar = $('.boss-bar i', bossEl);
+  const fishEl = $('.hud-fish'), fishKey = $('.fs-key', fishEl), fishLbl = $('.fs-lbl', fishEl), fishBarEl = $('.fs-bar', fishEl), fishBar = $('.fs-bar i', fishEl), fishSub = $('.fs-sub', fishEl), fishLine = $('.fs-line', fishEl);
+  const FISH_KEYS = { cast: ['<kbd>Hold LMB</kbd>', gpCaps('RT')], strike: ['<kbd>LMB</kbd>', gpCaps('RT')], reel: ['<kbd>Hold LMB</kbd>', gpCaps('RT')], place: ['<kbd>LMB</kbd>', gpCaps('RT')] };
   const dmgVig = $('.dmg-vig'), dmgLow = $('.dmg-low'), dmgDirs = $$('.dmg-dir');
   const last = {};
   const RING_C = 2 * Math.PI * 20;
@@ -1167,6 +1179,28 @@ export function createUI({ root, bus, settings, data } = {}) {
       }
     }
 
+    // fishing
+    const fs = s.fishing;
+    const fSig = fs ? `${fs.label}|${fs.sub || ''}|${fs.prompt || ''}|${fs.line == null ? '' : Math.round(fs.line)}|${fs.urgent ? 1 : 0}|${fs.tension == null ? '' : 1}` : '';
+    if (fSig !== last.fish) {
+      last.fish = fSig;
+      fishEl.hidden = !fs;
+      if (fs) {
+        fishLbl.textContent = fs.label || '';
+        const k = FISH_KEYS[fs.prompt];
+        fishKey.innerHTML = k ? dual(k[0], k[1]) : '';
+        fishKey.hidden = !k;
+        fishSub.textContent = fs.sub || '';
+        fishLine.textContent = fs.line == null ? '' : `Line ${Math.round(fs.line)} m`;
+        fishEl.classList.toggle('is-urgent', !!fs.urgent);
+        fishBarEl.hidden = fs.tension == null;
+      }
+    }
+    if (fs && fs.tension != null) {
+      const t = Math.round(clamp01(fs.tension / 1.1) * 100) / 100;
+      if (t !== last.fishT) { last.fishT = t; fishBar.style.transform = `scaleX(${t})`; fishBarEl.dataset.zone = t > 0.82 ? 'red' : t > 0.6 ? 'warn' : 'ok'; }
+    }
+
     // boss
     const b = s.bossBar;
     const bSig = b ? `${b.name}|${Math.round(clamp01(b.value) * 200)}` : '';
@@ -1202,7 +1236,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   }
   function notify(text, kind = 'info', ic = null) {
     text = String(text ?? '');
-    if (kind === 'discovery' || kind === 'objective') return queueBanner(text, kind);
+    if (kind === 'discovery' || kind === 'objective' || kind === 'catch') return queueBanner(text, kind);
     // merge "+N Name" item pickups
     if (kind === 'item') {
       const m = /^\+\s?(\d+)\s+(.+)$/.exec(text);
@@ -1246,12 +1280,14 @@ export function createUI({ root, bus, settings, data } = {}) {
     const b = bannerQ.shift();
     if (!b) { bannerBusy = false; return; }
     bannerBusy = true;
-    let eyebrow = b.kind === 'discovery' ? 'Discovered' : 'Objective';
+    let eyebrow = b.kind === 'discovery' ? 'Discovered' : b.kind === 'catch' ? 'Catch' : 'Objective';
     let main = b.text;
     const c = b.text.indexOf(': ');
     if (c > 0 && c < 32) { eyebrow = b.text.slice(0, c); main = b.text.slice(c + 2); }
     let sub = '';
-    if (b.kind === 'discovery') {
+    const bar = main.indexOf('|');
+    if (bar >= 0) { sub = main.slice(bar + 1); main = main.slice(0, bar); }
+    if (b.kind === 'discovery' && !sub) {
       const poi = POIS.find((p) => p.name.toLowerCase() === main.toLowerCase());
       sub = poi ? geo(poi.x, poi.z) : COORDS;
     }
@@ -1746,6 +1782,9 @@ export function createUI({ root, bus, settings, data } = {}) {
       [stats.partsFound ?? 0, 'Parts recovered'],
       [((stats.distanceWalked || 0) / 1000).toFixed(1) + ' km', 'Distance on foot'],
       [stats.deaths ?? 0, 'Deaths'],
+      [stats.fishCaught ?? 0, 'Fish caught'],
+      [stats.biggestFish ? (stats.biggestFish < 1 ? `${Math.round(stats.biggestFish * 1000)} g` : `${stats.biggestFish.toFixed(1)} kg`) : '–', 'Biggest catch'],
+      [stats.craftedTotal ?? stats.crafted ?? 0, 'Items crafted'],
     ];
     $('.end-stats').innerHTML = st.map(([v, l]) => `<div class="end-stat"><div class="es-val">${esc(v)}</div><div class="es-lbl">${esc(l)}</div></div>`).join('');
     resetEnding();
@@ -2069,7 +2108,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   setLoading(0, 'Preparing the island');
 
   return {
-    showScreen, setLoading, setHasSave, updateHUD, notify, subtitle, setObjectives, damage,
+    showScreen, setLoading, setHasSave, updateHUD, notify, subtitle, setObjectives, damage, setCatchLog,
     openInventory, refreshInventory, openMap, closeOverlays: () => closeOverlays(false), isOverlayOpen,
     setInputMode, gamepadNav, gamepadMap, mapOpen: () => overlay === 'map',
     get inputMode() { return inputMode; },

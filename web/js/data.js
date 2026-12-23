@@ -56,6 +56,9 @@ export const ITEMS = {
   berries:     { name: 'Wild Berries',  icon: 'berries',    stack: 20, consumable: { food: 6, water: 3 }, desc: 'Sweet and sour. Probably safe.' },
   raw_meat:    { name: 'Raw Meat',      icon: 'meat_raw',   stack: 10, consumable: { food: 8, health: -8 }, desc: 'Cook it first unless you like parasites.' },
   cooked_meat: { name: 'Cooked Meat',   icon: 'meat_cooked',stack: 10, consumable: { food: 38, health: 6 }, desc: 'Charred, smoky, filling.' },
+  raw_fish:    { name: 'Raw Fish',      icon: 'fish_raw',   stack: 20, consumable: { food: 9, water: 2, health: -2 }, desc: 'Fillets from your catch. Better cooked, but it will keep you going.' },
+  cooked_fish: { name: 'Cooked Fish',   icon: 'fish_cooked',stack: 20, consumable: { food: 24, health: 4 }, desc: 'Flaky white flesh, smoked over the fire.' },
+  bait:        { name: 'Cut Bait',      icon: 'bait',       stack: 30, desc: 'Strips of fish or meat. On the hook when you cast, it brings bites twice as fast and bigger fish.' },
   canned_food: { name: 'Canned Beans',  icon: 'can',        stack: 10, consumable: { food: 30, water: 4 }, desc: 'Smuggler rations.' },
   bottled_water:{ name: 'Bottled Water',icon: 'bottle',     stack: 10, consumable: { water: 45 }, desc: 'Clean, sealed, priceless.' },
   flask:       { name: 'Water Flask',   icon: 'flask',      stack: 1, uses: 4, consumable: { water: 30 }, desc: 'Refill at fresh water. 4 drinks when full.' },
@@ -73,6 +76,8 @@ export const ITEMS = {
   pistol:      { name: 'Pistol',        icon: 'pistol',     stack: 1, equip: 'pistol', ammo: 'ammo_pistol', mag: 12, desc: '9mm sidearm taken from a smuggler.' },
   rifle:       { name: 'Bolt-Action Rifle', icon: 'rifle',  stack: 1, equip: 'rifle',  ammo: 'ammo_rifle',  mag: 5, desc: 'Five rounds, worked by hand. Loud, slow and deadly accurate.' },
   torch:       { name: 'Torch',         icon: 'torch',      stack: 5, equip: 'torch', durability: 360, desc: 'Burns for six minutes.' },
+  fishing_rod: { name: 'Fishing Rod',   icon: 'fishing_rod',stack: 1, equip: 'rod', durability: 80, desc: 'A bamboo pole, a tin-can reel and a hook filed from airframe scrap. Hold to cast, strike when the float goes under, reel between runs.' },
+  fish_trap:   { name: 'Fish Trap',     icon: 'fish_trap',  stack: 3, placeable: 'fish_trap', desc: 'A woven basket with a funnel mouth. Set it in knee-deep water and small fish find their way in.' },
   campfire:    { name: 'Campfire Kit',  icon: 'campfire',   stack: 5, placeable: 'campfire', desc: 'Place to cook food and set a respawn point.' },
   // key items
   toolbox:     { name: "Pilot's Toolbox", icon: 'toolbox',  stack: 1, key: true, desc: 'Wrenches, safety wire, rivets. Needed for every repair.' },
@@ -105,6 +110,11 @@ export const RECIPES = [
   { id: 'arrow',       out: { id: 'arrow', count: 5 },       cost: { wood: 2, stone: 1, fiber: 2 },  station: null, time: 1.5 },
   { id: 'flask',       out: { id: 'flask', count: 1 },       cost: { hide: 2, fiber: 3 },            station: null, time: 2.0 },
   { id: 'cooked_meat', out: { id: 'cooked_meat', count: 1 }, cost: { raw_meat: 1 },                  station: 'campfire', time: 3.0 },
+  { id: 'fishing_rod', out: { id: 'fishing_rod', count: 1 }, cost: { wood: 3, fiber: 6, scrap: 1 },  station: null, time: 2.5 },
+  { id: 'fish_trap',   out: { id: 'fish_trap', count: 1 },   cost: { wood: 6, fiber: 10 },           station: null, time: 3.0 },
+  { id: 'bait',        out: { id: 'bait', count: 4 },        cost: { raw_fish: 1 },                  station: null, time: 1.0 },
+  { id: 'bait_meat',   out: { id: 'bait', count: 4 },        cost: { raw_meat: 1 },                  station: null, time: 1.0 },
+  { id: 'cooked_fish', out: { id: 'cooked_fish', count: 1 }, cost: { raw_fish: 1 },                  station: 'campfire', time: 2.5 },
 ];
 
 // ---------------------------------------------------------------------
@@ -221,6 +231,7 @@ export const CONTROLS = [
   ['C', 'Crouch'], ['E', 'Interact / pick up'], ['Left click', 'Attack / fire / gather'],
   ['Right click', 'Aim'], ['R', 'Reload'], ['1 - 6', 'Hotbar'], ['Tab', 'Inventory & crafting'],
   ['M', 'Map'], ['F', 'Use held item (eat, drink, bandage)'], ['Q', 'Holster'], ['Esc', 'Pause'],
+  ['Hold left click', 'Fishing rod: cast · strike · reel'], ['R', 'Fishing rod: reel in'],
 ];
 
 // Gamepad layout (standard mapping). Labels use Xbox names; [glyph, action].
@@ -228,6 +239,7 @@ export const GAMEPAD_CONTROLS = [
   ['LS', 'Move · click to sprint'], ['RS', 'Look'], ['A', 'Jump / swim up'], ['B', 'Crouch / dive'],
   ['X', 'Interact · reload'], ['Y', 'Inventory & crafting'], ['RT', 'Attack / fire / gather'], ['LT', 'Aim'],
   ['LB RB', 'Previous / next item'], ['UP', 'Use held item'], ['DOWN', 'Holster'], ['LEFT', 'Map'],
+  ['RT', 'Fishing rod: hold to cast · strike · reel'], ['X', 'Fishing rod: reel in'],
   ['MENU', 'Pause'], ['FLY', 'Flying: left stick steer · RT/LT throttle · LB/RB rudder'],
 ];
 
@@ -242,6 +254,11 @@ export const LOADING_TIPS = [
   'Each part you install on the plane is saved, even if you die.',
   'The bow is silent. The rifle is not.',
   'Swimming drains stamina. Rest on the reef if you need to.',
+  'Strike when the float goes under, not while it bobs. Reel between a fish\u2019s runs, never during them.',
+  'Fish bite best at dawn and dusk, and faster on cut bait.',
+  'Set fish traps in knee-deep water and come back later. They keep fishing while you work.',
+  'A spear takes fish in the shallows. Move slowly: a running shadow sends the school flying.',
+  'Giant trevally hunt the reef pass. Bring bait and patience.',
 ];
 
 export const CREDITS = [

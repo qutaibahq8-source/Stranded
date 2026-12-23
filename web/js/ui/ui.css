@@ -489,6 +489,29 @@
 .hud-interact { position: absolute; left: 50%; top: calc(50% + 44u); transform: translateX(-50%); display: flex; align-items: center; gap: 10u; white-space: nowrap; padding: 6u 12u 6u 6u; background: rgba(7, 12, 14, .55); border-radius: 2px; animation: sui-in .15s ease-out both; }
 .hud-interact span { font-family: var(--f-head); font-weight: 600; font-size: 17u; letter-spacing: .06em; text-shadow: 0 1px 2px #000; }
 .hud-interact kbd { background: var(--bone); color: #11181b; border-color: var(--bone); }
+/* fishing: what the rod is doing, the key to press, the line tension and how much line is out */
+.hud-fish { position: absolute; left: 50%; top: calc(50% + 78u); transform: translateX(-50%); width: 300u; display: grid; gap: 6u; justify-items: center; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.hud-fish .fs-top { display: flex; align-items: center; gap: 8u; font-family: var(--f-head); font-weight: 600; font-size: 15u; letter-spacing: .12em; text-transform: uppercase; color: var(--bone); white-space: nowrap; }
+.hud-fish .fs-key kbd { height: 22u; font-size: 11u; }
+.hud-fish.is-urgent .fs-lbl { color: var(--orange); animation: fs-pulse .5s ease-in-out infinite alternate; }
+@keyframes fs-pulse { from { opacity: 1; } to { opacity: .55; } }
+.hud-fish .fs-bar { position: relative; width: 220u; height: 6u; background: rgba(7, 12, 14, .7); border: 1px solid var(--line-strong); }
+.hud-fish .fs-bar i { position: absolute; inset: 1px; transform-origin: 0 50%; background: var(--teal); transition: transform .08s linear, background .2s; }
+.hud-fish .fs-bar[data-zone="warn"] i { background: var(--orange); }
+.hud-fish .fs-bar[data-zone="red"] i { background: var(--red); }
+.hud-fish .fs-bar em { position: absolute; top: -3u; bottom: -3u; left: 91%; width: 1px; background: var(--red); opacity: .8; }
+.hud-fish .fs-meta { display: flex; gap: 12u; font-family: var(--f-mono); font-size: 12u; letter-spacing: .08em; color: var(--bone); white-space: nowrap; text-shadow: 0 0 4px rgba(0, 0, 0, .9), 0 1px 2px #000; }
+.hud-fish .fs-meta span:empty { display: none; }
+.bn[data-kind="catch"] .bn-eye { color: var(--teal); }
+.bn[data-kind="catch"] .bn-main { font-size: 34u; }
+.ps-log .pl-catch { margin-top: 18u; padding-top: 14u; border-top: 1px solid var(--line); display: grid; gap: 5u; }
+.ps-log .pc-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6u; }
+.ps-log .pc-head .mono { font-size: 12u; color: var(--dim); }
+.ps-log .pc-row { display: grid; grid-template-columns: minmax(0, 1fr) 34u 70u; gap: 8u; align-items: baseline; font-size: 14u; }
+.ps-log .pc-row .pc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-log .pc-row .mono { font-size: 12u; text-align: right; color: var(--bone); }
+.ps-log .pc-row.is-unknown { color: var(--faint); }
+.ps-log .pc-row.is-unknown .mono { color: var(--faint); }
 .hud-prog-lbl { position: absolute; left: 50%; top: calc(50% + 32u); transform: translateX(-50%); font-family: var(--f-mono); font-size: 11u; letter-spacing: .16em; text-transform: uppercase; color: var(--bone); text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .hud-interact.has-prog { top: calc(50% + 58u); }
 
@@ -726,6 +749,9 @@
 .sui.gp-mode .ik-gp { display: contents; }
 .sui kbd.ik-gp { display: none; }
 .sui.gp-mode kbd.ik-gp { display: inline-flex; }
+/* the footer rows lay out their own spans; keep the switch above them */
+.sui .foot-keys .ik-kb, .sui.gp-mode .foot-keys .ik-gp { display: contents; }
+.sui .foot-keys .ik-gp, .sui.gp-mode .foot-keys .ik-kb { display: none; }
 .sui kbd.gp {
   border-radius: 999px; border-bottom-width: 1px; min-width: 22u; padding: 0 6u;
   font-family: var(--f-head); font-weight: 700; letter-spacing: 0.02em;

@@ -85,6 +85,7 @@ const steamStatus = { enabled: false, reason: 'not configured' };
 const ACHIEVEMENTS = new Set([
   'ACH_FIRST_PART', 'ACH_ALL_PARTS', 'ACH_CAMPFIRE', 'ACH_BOSS',
   'ACH_ESCAPE', 'ACH_ESCAPE_HARDCORE', 'ACH_PACIFIST', 'ACH_EXPLORER',
+  'ACH_FIRST_FISH', 'ACH_ALL_FISH', 'ACH_BIG_FISH',
 ]);
 
 function readSteamAppId() {

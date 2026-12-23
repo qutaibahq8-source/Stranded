@@ -39,6 +39,11 @@ export function installDesktop(G) {
     if (G.plane?.allInstalled?.()) unlock('ACH_ALL_PARTS');
   });
   bus.on('campfire:built', () => unlock('ACH_CAMPFIRE'));
+  bus.on('fish:caught', ({ weight, speciesCount, speciesTotal } = {}) => {
+    unlock('ACH_FIRST_FISH');
+    if (speciesCount >= speciesTotal) unlock('ACH_ALL_FISH');
+    if (weight >= 15) unlock('ACH_BIG_FISH');
+  });
   bus.on('poi:discovered', ({ count, total } = {}) => { if (count >= total) unlock('ACH_EXPLORER'); });
   bus.on('ai:killed', ({ agent } = {}) => { if (agent?.role === 'boss') unlock('ACH_BOSS'); });
   bus.on('plane:escaped', () => {

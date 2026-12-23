@@ -5,6 +5,7 @@ import { cloneAsset, hasAsset } from './assets.js';
 import { FPArms, makeWeapon } from './characters.js';
 import { heightAt, waterLevelAt } from './world/heightfield.js';
 import { damp, clamp, smoothstep } from './util/noise.js';
+import { makeFishMesh } from './world/fish.js';
 
 const STATS = {
   fists:   { melee: true, dmg: 9,  range: 2.1, rate: 0.45, nodeDmg: 1, yieldMul: 0.5, stamina: 4 },
@@ -14,6 +15,7 @@ const STATS = {
   pistol:  { gun: true, dmg: 30, rate: 0.16, spread: 0.014, adsSpread: 0.004, recoil: 0.035, auto: false, reload: 1.5, range: 140, sound: 'gunshot_pistol', noise: 95, zoom: 0.85 },
   rifle:   { gun: true, dmg: 72, rate: 0.95, spread: 0.02, adsSpread: 0.0025, recoil: 0.055, auto: false, reload: 2.6, range: 260, sound: 'gunshot_rifle', noise: 150, zoom: 0.72, boltAction: true, magCap: 5 },
   bow:     { bow: true, dmg: 64, draw: 0.85, zoom: 0.85 },
+  rod:     { rod: true },   // fishing.js drives the rod
 };
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -63,6 +65,8 @@ function fallbackItem(id) {
     case 'medkit': add(new THREE.BoxGeometry(0.16, 0.1, 0.06), stdMat(0xb02a2a, 0.6)); add(new THREE.BoxGeometry(0.06, 0.02, 0.062), stdMat(0xffffff), 0, 0, 0); break;
     case 'flask': add(new THREE.CylinderGeometry(0.05, 0.06, 0.18, 10), stdMat(0x6a4a30, 0.8)); break;
     case 'bottled_water': add(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 10), new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.6, roughness: 0.1 })); break;
+    case 'raw_fish': case 'cooked_fish': { const f = makeFishMesh('mullet', 0.45, { cooked: id === 'cooked_fish' }); f.rotation.set(0, Math.PI / 2, 0.3); g.add(f); break; }
+    case 'bait': for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.03, 0.02, 0.03), stdMat(0xb8545a, 0.5), (i % 2) * 0.035 - 0.017, 0, Math.floor(i / 2) * 0.035).rotation.set(i, i * 2, 0); break;
     case 'canned_food': add(new THREE.CylinderGeometry(0.04, 0.04, 0.1, 12), stdMat(0xaaaaaa, 0.3, 0.9)); break;
     case 'campfire': for (let i = 0; i < 4; i++) { const s = add(new THREE.CylinderGeometry(0.02, 0.02, 0.35), stdMat(0x6b4f33)); s.rotation.z = Math.PI / 2; s.position.y = i * 0.03; s.rotation.y = i * 0.6; } break;
     default: add(new THREE.BoxGeometry(0.12, 0.08, 0.12), stdMat(0x888888, 0.5, 0.5));
@@ -126,6 +130,8 @@ export class Weapons {
       this.wpn = REAL[def.equip] && hasAsset(REAL[def.equip]) ? makeWeapon(def.equip) : null;
       if (this.wpn) for (const sc of this.wpn.scopes) sc.visible = false; // iron sights: the scope would block them
       let obj = this.wpn ? this.wpn.obj : assetName ? cloneAsset(assetName) : null;
+      if (!obj && def.equip === 'rod' && G.fishing) obj = G.fishing.makeRod();
+      if (!obj && def.placeable === 'fish_trap' && G.fishing) { obj = new THREE.Group(); const t = G.fishing.makeTrapMesh(); t.scale.setScalar(0.28); t.rotation.set(0.3, 0.5, 0); t.position.set(0, -0.08, 0); obj.add(t); }
       if (obj) obj.rotation.y = Math.PI; // models face +Z; the camera looks down -Z
       else { obj = fallbackItem(def.equip || id); obj.rotation.y = Math.PI; }
       obj.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -151,7 +157,8 @@ export class Weapons {
   }
 
   makeGhost() {
-    const g = this.G.interact.makeCampfireMesh(true);
+    const trap = this.id && ITEMS[this.id]?.placeable === 'fish_trap';
+    const g = trap ? this.G.fishing.makeTrapMesh() : this.G.interact.makeCampfireMesh(true);
     g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; o.material.depthWrite = false; } });
     this.ghost = g;
     this.G.scene.add(g);
@@ -188,6 +195,7 @@ export class Weapons {
     if (canAct && !P.dead) {
       if (S.gun) this.updateGun(dt, input, st, def);
       else if (S.bow) this.updateBow(dt, input);
+      else if (S.rod) { /* the rod is worked by fishing.js */ }
       else if (def?.consumable || def?.uses) { if (input.mouse.leftPressed || input.pressed('KeyF')) this.useConsumable(); }
       else if (def?.placeable) this.updatePlacement(input);
       else this.updateMelee(dt, input);
@@ -228,6 +236,8 @@ export class Weapons {
       this.wear(1);
       return;
     }
+    // spearfishing: a fish on the line of the thrust, or a splash where it breaks the surface
+    if (this.id === 'spear' && G.fishing?.spearStrike(eye, dir, S.range + 0.2)) { if (G.fishing.lastSpear) { this.hitmarker = 0.2; this.wear(1); } return; }
     const n = G.veg.pick(eye, dir, S.range);
     if (n) {
       const node = n.node;
@@ -384,11 +394,12 @@ export class Weapons {
         this.hitmarker = 0.2;
         G.scene.remove(a.mesh); this.arrows.splice(i, 1); continue;
       }
-      const t = G.collision.raycast(a.mesh.position, _d, step + 0.05, { step: 0.15 });
       const wl = waterLevelAt(a.mesh.position.x, a.mesh.position.z);
+      if (Math.min(a.mesh.position.y, a.mesh.position.y + a.vel.y * dt) < wl + 0.6 && G.fishing?.arrowHit(a.mesh.position, _d, step + 0.1)) { this.hitmarker = 0.2; G.scene.remove(a.mesh); this.arrows.splice(i, 1); continue; }
+      const t = G.collision.raycast(a.mesh.position, _d, step + 0.05, { step: 0.15 });
       if (t >= 0) { a.mesh.position.addScaledVector(_d, t); a.stuck = true; G.audio.play('arrow_hit', { position: a.mesh.position, volume: 0.6 }); continue; }
       a.mesh.position.addScaledVector(a.vel, dt);
-      if (a.mesh.position.y < wl && a.vel.y < 0 && !a.wet) { a.wet = true; G.fx.splash(a.mesh.position, 0.15); a.vel.multiplyScalar(0.2); }
+      if (a.mesh.position.y < wl && a.vel.y < 0 && !a.wet) { a.wet = true; G.fx.splash(a.mesh.position, 0.15); a.vel.multiplyScalar(0.2); G.fish?.scare(a.mesh.position, 3.5, 0.9); }
       a.mesh.quaternion.setFromUnitVectors(_t.set(0, 0, 1), _d);
     }
   }
@@ -428,6 +439,7 @@ export class Weapons {
   updatePlacement(input) {
     const G = this.G, P = G.player;
     if (!this.ghost) this.makeGhost();
+    if (ITEMS[this.id]?.placeable === 'fish_trap') { G.fishing?.placeTrap(input, this.ghost, this.slot); return; }
     const f = P.forward(_d); f.y = 0; f.normalize();
     const x = P.pos.x + f.x * 2.4, z = P.pos.z + f.z * 2.4;
     const y = G.collision.groundAt(x, z, P.pos.y + 1);
@@ -484,6 +496,7 @@ export class Weapons {
       case 'pistol': px = 0.16 * (1 - a); py = -0.16 + a * 0.07; pz = -0.36 + a * 0.02; rArm = [px, py - 0.07, pz + 0.05, -0.15, 0, 0]; lArm = [px - 0.04, py - 0.08, pz + 0.06, -0.1, 0.4, 0]; showL = a > 0.3; break;
       case 'bow': px = -0.05; py = -0.12; pz = -0.45; rz = 0.15; lArm = [px, py - 0.02, pz + 0.05, -0.1, 0, 0]; rArm = [0.05, -0.12, -0.2 + this.drawing * 0.15, 0, 0, 0]; showL = true; break;
       case 'spear': px = 0.22; py = -0.18; pz = -0.2; rx = -0.08; rArm = [0.22, -0.22, -0.1, 0, 0, 0]; lArm = [0.12, -0.22, -0.55, 0, 0, 0]; showL = true; break;
+      case 'rod': { const R = this.G.fishing?.rodPose() || { rx: 0, oy: 0, oz: 0 }; px = 0.17; py = -0.235 + R.oy; pz = -0.42 + R.oz; rx = 0.6 + R.rx; ry = -0.12; rArm = [px, py - 0.07, pz + 0.12, 0, 0, 0]; lArm = [px - 0.05, py - 0.04, pz - 0.05, 0, 0, 0]; showL = true; break; }
       case 'hatchet': case 'torch': px = 0.24; py = -0.22; pz = -0.38; rx = 0.55; rz = -0.1; rArm = [0.24, -0.27, -0.33, 0, 0, 0]; break;
       case 'fists': showR = showL = !!this.anim; rArm = [0.2, -0.24, -0.36, 0.1, 0, 0]; lArm = [-0.2, -0.26, -0.4, 0.1, 0, 0]; break; // empty hands stay out of view until used
       default: px = 0.16; py = -0.19; pz = -0.36; rArm = [0.16, -0.24, -0.3, 0, 0, 0];
@@ -607,6 +620,12 @@ export class Weapons {
       // older props: hands at the classic anchor points, turning with the held item
       H.matrixWorld.decompose(_P, _Q, _k);
       const hp = H.position;
+      if (kind === 'rod') {
+        // both fists closed round the rod: right on the cork behind the spool, left on the bamboo ahead of it
+        fp.fromWeaponFrame('r', _P, _Q, _t.set(0.018, 0, 0.13), [0, -0.7, -0.7], [-1, 0, 0]); fp.hands.r.wrap = 0.35;
+        fp.fromWeaponFrame('l', _P, _Q, _t.set(-0.012, 0, -0.11), [0, -0.7, -0.7], [1, 0, 0]); fp.hands.l.wrap = 0.55;
+        fp.hands.r.curl = fp.hands.l.curl = 1; fp.solve(cam); return;
+      }
       if (showR) fp.fromWeaponFrame('r', _P, _Q, _t.set(rArm[0] + ox - hp.x, rArm[1] + oy - hp.y + 0.03, rArm[2] + oz - hp.z - 0.03), [0, 0.35, -1], [-1, 0, 0]);
       else fp.hands.r.on = false;
       if (showL) fp.fromWeaponFrame('l', _P, _Q, _t.set(lArm[0] + ox - hp.x, lArm[1] + oy - hp.y + 0.03, lArm[2] + oz - hp.z - 0.03), [0, 0.35, -1], [1, 0, 0]);

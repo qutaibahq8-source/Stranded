@@ -5,6 +5,7 @@ import { cloneAsset } from './assets.js';
 import { heightAt } from './world/heightfield.js';
 import { makeSoftSprite } from './util/textures.js';
 import { makeWeapon, WEAPON_MODELS } from './characters.js';
+import { makeFishMesh } from './world/fish.js';
 
 const _c = new THREE.Vector3();
 let glintTex = null;
@@ -44,6 +45,10 @@ function pickupMesh(G, id) {
     case 'canned_food': add(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 12), mat(0xc0c0c0, 0.3, 0.9), 0.055); break;
     case 'bottled_water': add(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.65, roughness: 0.1 }), 0.12); break;
     case 'raw_meat': case 'cooked_meat': add(new THREE.SphereGeometry(0.1, 8, 6), mat(id === 'raw_meat' ? 0xa83a3a : 0x6a3a1e, 0.6), 0.06).scale.set(1.4, 0.6, 1); break;
+    case 'raw_fish': case 'cooked_fish': for (let i = 0; i < 2; i++) { const f = makeFishMesh(i ? 'goatfish' : 'mullet', i ? 0.35 : 0.6, { cooked: id === 'cooked_fish', shadow: true }); f.rotation.set(0, i * 0.7, Math.PI / 2); f.position.set(i * 0.06 - 0.03, 0.03 + i * 0.05, i * 0.05); g.add(f); } break;
+    case 'bait': for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.06, 0.02, 0.03), mat(0xb3545b, 0.45), 0.012 + i * 0.008).rotation.y = i * 1.3; break;
+    case 'fishing_rod': { const r = G.fishing?.makeRod(); if (r) { r.rotation.set(0, 0.4, Math.PI / 2 - 0.02); r.position.y = 0.04; g.add(r); } break; }
+    case 'fish_trap': { const t = G.fishing?.makeTrapMesh(); if (t) { t.scale.setScalar(0.8); t.remove(t.userData.rag); g.add(t); } break; }
     case 'hide': add(new THREE.BoxGeometry(0.6, 0.03, 0.45), mat(0x5a4030, 0.95), 0.02); break;
     default: add(new THREE.BoxGeometry(0.25, 0.15, 0.25), mat(0x8a8a8a, 0.5, 0.5), 0.08);
   }
@@ -161,12 +166,14 @@ export class Interact {
     const loop = G.audio.startLoop('campfire', { position: pos.clone(), volume: 0.7 });
     const cf = { pos: pos.clone(), light, emitter, loop, mesh, playerBuilt };
     this.campfires.push(cf);
+    const cookable = () => (G.inventory.count('raw_meat') ? 'raw_meat' : G.inventory.count('raw_fish') ? 'raw_fish' : null);
     if (playerBuilt) { G.respawnPoint = pos.clone(); G.stats.campfires = (G.stats.campfires || 0) + 1; G.bus.emit('campfire:built', cf); }
     this.register({
       type: 'campfire', mesh, pos: new THREE.Vector3(pos.x, pos.y + 0.4, pos.z), radius: 0.9,
-      label: () => (G.inventory.count('raw_meat') ? 'Cook raw meat' : 'Rest and save'),
+      label: () => { const c = cookable(); return c === 'raw_meat' ? 'Cook raw meat' : c === 'raw_fish' ? 'Cook raw fish' : 'Rest and save'; },
       onUse: () => {
-        if (G.inventory.count('raw_meat')) { G.inventory.remove('raw_meat', 1); G.giveItem('cooked_meat', 1); G.audio.play('fire_ignite', { pitch: 1.4, volume: 0.6 }); }
+        const c = cookable();
+        if (c) { G.inventory.remove(c, 1); G.giveItem(c === 'raw_meat' ? 'cooked_meat' : 'cooked_fish', 1); G.audio.play('fire_ignite', { pitch: 1.4, volume: 0.6 }); }
         else { G.respawnPoint = pos.clone(); G.save(); G.ui.notify('Game saved. Respawn point set.', 'info', 'campfire'); }
       },
     });

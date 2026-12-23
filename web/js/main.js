@@ -19,6 +19,8 @@ import { Vegetation } from './world/vegetation.js';
 import { Weather } from './world/weather.js';
 import { Structures } from './world/structures.js';
 import { AmbientLife } from './world/life.js';
+import { FishSystem } from './world/fish.js';
+import { FishingGear } from './fishing.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
 import { GamepadInput } from './gamepad.js';
@@ -250,6 +252,7 @@ G.save = () => {
     dead: G.ai.agents.map((a, i) => (!a.alive && a.kind === 'smuggler' ? i : -1)).filter((i) => i >= 0),
     campfires: G.interact.campfires.filter((c) => c.playerBuilt).map((c) => [c.pos.x, c.pos.y, c.pos.z]),
     objectives: [...objState.announced],
+    fishing: G.fishing?.serialize(),
   };
   hotSave = data;
   const ok = store.set(SAVE_KEY, JSON.stringify(data));
@@ -341,6 +344,9 @@ async function boot() {
   G.structures.build();
   G.life = new AmbientLife(G);
   G.life.build();
+  G.fish = new FishSystem(G);
+  G.fish.build();
+  G.fishing = new FishingGear(G);
   G.cutscene = new Cutscene(G);
 
   applySettings(G.settings, true);
@@ -403,6 +409,7 @@ function resetForNewGame(difficulty) {
   Object.assign(P, { health: 100, stamina: 100, food: 82, water: 70, oxygen: 100, dead: false });
   objState.announced = new Set();
   objState.last = '';
+  G.fishing?.reset();
 }
 
 // Restarting after a session in this page reloads, so the island is fresh.
@@ -441,6 +448,7 @@ function continueGame() {
   for (const i of s.dead || []) { const a = G.ai.agents[i]; if (a && a.kind === 'smuggler') { a.alive = false; a.state = 'dead'; a.lootDropped = true; G.scene.remove(a.root); a.removed = true; } }
   G.ai.agents = G.ai.agents.filter((a) => !a.removed);
   for (const c of s.campfires || []) G.interact.addCampfire(new THREE.Vector3(c[0], c[1], c[2]), true);
+  G.fishing?.load(s.fishing);
   G.stats = { ...G.stats, ...(s.stats || {}) };
   G.respawnPoint = s.respawn ? new THREE.Vector3(...s.respawn) : null;
   const P = G.player, p = s.player || {};
@@ -718,6 +726,7 @@ function updateWorld(dt) {
   G.fx.update(dt, camera, scene.fog);
   G.structures?.update(dt, G.time);
   G.life?.update(dt, G.time);
+  G.fish?.update(dt, G.time);
   G.interact.update(dt, G.time);
 }
 
@@ -821,6 +830,7 @@ function tickPlaying(dt) {
   if (overlay) input.consumeMouse();
   P.update(dt, input);
   W.update(dt, input, !overlay && !P.dead);
+  G.fishing?.update(dt, input, !overlay && !P.dead);
   G.ai.update(dt);
 
   // interaction
@@ -884,7 +894,7 @@ function updateHUD(it) {
     ammo: W.ammoInfo(), weaponName: W.id ? ITEMS[W.id]?.name : '', hotbar, activeSlot: W.slot,
     crosshair: W.hitmarker > 0 ? 'hit' : P.aiming ? 'aim' : 'default',
     interact: it ? { text: it.label(), key: 'E' } : null,
-    progress: prog, fps: G.settings.showFps ? Math.round(fps) : null, perf: G.settings.showFps ? { cpu: cpuAvg, gpu: gpuTimer.ms, w: G.render?.w, h: G.render?.h, scale: G.render?.scale } : null, stealth, bossBar,
+    progress: prog, fishing: G.fishing?.hud || null, fps: G.settings.showFps ? Math.round(fps) : null, perf: G.settings.showFps ? { cpu: cpuAvg, gpu: gpuTimer.ms, w: G.render?.w, h: G.render?.h, scale: G.render?.scale } : null, stealth, bossBar,
   });
 }
 

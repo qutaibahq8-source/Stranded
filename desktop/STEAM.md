@@ -2,7 +2,7 @@
 
 A step-by-step guide, in plain language. You do the account steps on Valve's website. Everything game-side is already built:
 - the desktop app
-- eight Steam achievements
+- eleven Steam achievements
 - save files that Steam Cloud can sync
 
 ## What it costs and how long it takes
@@ -63,6 +63,9 @@ Go to **Stats & Achievements → Achievements** and add these. The **API name** 
 | `ACH_ESCAPE_HARDCORE` | Against All Odds | Escape on Hardcore. | Ending reached on Hardcore |
 | `ACH_PACIFIST` | No Blood on the Sand | Escape without killing a single smuggler. | Ending reached with 0 smugglers killed |
 | `ACH_EXPLORER` | Cartographer | Discover every place on the island. | Last place on the map discovered |
+| `ACH_FIRST_FISH` | Fish On | Catch your first fish. | First fish landed, speared, shot or trapped |
+| `ACH_ALL_FISH` | Reef Naturalist | Catch all ten species of fish. | Tenth species added to the catch log |
+| `ACH_BIG_FISH` | The One That Didn't Get Away | Land a fish of 15 kg or more. | A fish of 15 kg or more caught |
 
 - Each achievement needs two square icons, **256×256** JPG: one in colour (unlocked) and one grey (locked).
 - You can rename or reword any of them. Only the API names are fixed.

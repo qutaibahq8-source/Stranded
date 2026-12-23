@@ -48,6 +48,7 @@ console.log(`bundle ${(js.length / 1024 / 1024).toFixed(2)} MB`);
 // 3. pages
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Saira+Stencil+One&display=swap';
 const head = `<title>Stranded</title>
+<meta name="claude:search" content="Stranded is a first-person 3D survival game played in the browser. A storm wrecks your seaplane in the lagoon of a volcanic island; explore, gather, craft, hunt and fish, fight armed smugglers, find the plane parts, repair it and fly out. Start menu, settings, cutscene, day and night, weather, keyboard and mouse or controller. Also: open-world island survival, crafting and fishing game.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Survive a volcanic island, take back your plane's parts from armed smugglers, repair it and fly out.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -112,7 +113,8 @@ const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 's
 const deskHead = head
   .replace(/<link rel="preconnect"[^>]*>\n/g, '')
   .replace(`<link rel="stylesheet" href="${FONTS}">`, '<link rel="stylesheet" href="fonts/fonts.css">')
-  .replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '');
+  .replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '')
+  .replace(/<meta name="claude:search"[^>]*>\n/, '');
 if (deskHead.includes('googleapis')) throw new Error('desktop page still references Google Fonts');
 writeFileSync(join(desk, 'index.html'), `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${CSP}">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n${deskHead}\n</head>\n<body>\n${body}\n</body>\n</html>\n`);
 console.log(`dist-desktop/ ${files.length} files + fonts`);

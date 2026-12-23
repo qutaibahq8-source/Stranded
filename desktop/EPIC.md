@@ -6,7 +6,7 @@ A step-by-step guide, in plain language. The Epic Games Store sells Windows and 
 
 Epic requires a game that has achievements on another PC store to have them on Epic too. This applies to games added after 9 March 2023. Source: [Epic Games Store distribution](https://store.epicgames.com/en-US/distribution).
 
-Stranded's eight achievements now work on Epic as well as Steam. You only have to set them up on Epic's side. Section 5 below shows how.
+Stranded's eleven achievements work on Epic as well as Steam. You only have to set them up on Epic's side. Section 5 below shows how.
 
 ## What it costs
 
@@ -93,8 +93,8 @@ Source: [BuildPatch Tool instructions](https://dev.epicgames.com/docs/epic-games
 
 ### Steps in the Epic Developer Portal
 
-1. **Achievements.** Open your product, then **Game Services → Achievements**. Create eight achievements with exactly these IDs:
-   `ACH_FIRST_PART`, `ACH_ALL_PARTS`, `ACH_CAMPFIRE`, `ACH_BOSS`, `ACH_ESCAPE`, `ACH_ESCAPE_HARDCORE`, `ACH_PACIFIST`, `ACH_EXPLORER`.
+1. **Achievements.** Open your product, then **Game Services → Achievements**. Create eleven achievements with exactly these IDs:
+   `ACH_FIRST_PART`, `ACH_ALL_PARTS`, `ACH_CAMPFIRE`, `ACH_BOSS`, `ACH_ESCAPE`, `ACH_ESCAPE_HARDCORE`, `ACH_PACIFIST`, `ACH_EXPLORER`, `ACH_FIRST_FISH`, `ACH_ALL_FISH`, `ACH_BIG_FISH`.
    - Use the same names, descriptions and icons as on Steam.
    - Don't link them to stats. The game unlocks them directly.
    - The portal asks for an XP value for each one. Follow the limits it shows.
