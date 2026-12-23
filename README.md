@@ -6,7 +6,7 @@ The game runs in any desktop browser with WebGL 2, and as a desktop app for Wind
 
 ## Play
 
-The game streams about 55 MB of models and textures from `dist/assets/`, so it needs a local web server. With [Node.js](https://nodejs.org) installed:
+The game streams about 60 MB of models, textures and voices from `dist/assets/`, so it needs a local web server. With [Node.js](https://nodejs.org) installed:
 
 ```bash
 npm run serve
@@ -76,7 +76,10 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Ambient occlusion, AgX tone mapping and colour grading.
   - Photoreal palms, jungle trees and ground cover with distance impostors, plus photo-scanned rocks and cliffs.
   - Animated smugglers, and first-person arms holding scanned weapons.
-- **Story:** title screen, difficulty choice, an opening cutscene (storm, lightning strike, Mayday, crash) and an ending flight.
+  - Small things underfoot: shells, coral, pebbles and seaweed along the tide line, beach vines, fallen leaves, twigs, palm fronds and wildflowers. Sand has wind ripples, and you and the smugglers leave footprints that the waves wash away.
+  - Storms with branching lightning that lights the clouds and the island from where it strikes.
+- **Story:** title screen, difficulty choice, a two-minute opening cutscene (the flight, the storm, the lightning strike, the Mayday, the crash, the raid on the wreck) and an ending flight home.
+- **Voices:** your character talks as you play: finding parts, reaching new places, getting hurt, hungry or lost in thought. The radio, Silas Rook, the smugglers and every note are voiced too (106 lines). Everything has subtitles. Settings → Audio has a **Voices** volume and **Narration**: Full, Story only or Off.
 - **Island:** a 2.2 km map with beaches, jungle, a waterfall gorge, cliffs, a lighthouse, a bunker, a fuel depot, the smugglers' cove and an active caldera, plus three peninsulas to explore:
   - **Old Copra Estate** (south-east): an abandoned coconut plantation with rows of palms, the manager's bungalow, copra drying sheds, a water tower and an old truck. A Red Tide patrol shelters there.
   - **Radio Ridge** (north-east): a basalt mesa above sea cliffs with the gang's radio station, a 44 m guyed mast with a blinking beacon, a dish, a generator and a sniper tower.
@@ -100,7 +103,7 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Smuggler AI with stealth, patrols, a sniper and a boss.
   - Boars and crabs.
 - **Interface:** map and journal notes, settings (graphics, audio, controls, accessibility) and save/continue.
-- **Audio:** fully procedural, with no audio files. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night), and the fishing sounds (cast, float, bite, the reel's ratchet and drag, the line snapping).
+- **Audio:** apart from the voices, every sound and all the music are made by code as you play. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night), and the fishing sounds (cast, float, bite, the reel's ratchet and drag, the line snapping).
 
 ## Build from source
 
@@ -115,6 +118,8 @@ npm run build
 `npm run build` bundles the game into `dist/index.html` and copies every model and texture under `web/assets/` to `dist/assets/`, with a manifest the loader reads. `dist/stranded.html` is the same game as page content for hosting. It also writes `dist-desktop/`, the files the desktop app packages.
 
 To regenerate the models, install Blender's Python module (Python 3.13, `pip install bpy==5.3.0`) and run `npm run assets`. It writes the GLBs to `web/assets/` and the FBX files to `unreal_export/`. Preview renders are in `blender/renders/`.
+
+To change what is said, edit `web/js/voice/script.json` and run `tools/voice/make_voice.py`. You can also replace any line with your own recording, from an actor or a service such as ElevenLabs: see [tools/voice/takes/README.md](tools/voice/takes/README.md).
 
 `node tools/flightsim.mjs` runs a headless check of the flight model.
 
@@ -150,6 +155,7 @@ See `ARCHITECTURE.md` for the module map and conventions.
 - **Poly Haven** (polyhaven.com, CC0): rocks, cliffs, props, palm and tree bark, rifle, pistol, hatchet and machete. Details are in `web/assets/cc0/CREDITS.md`, `web/assets/veg/CREDITS.md` and `web/assets/weapons/CREDITS.md`.
 - **MakeHuman community** (CC0), assembled with VRM Avatar Maker (MIT): the smugglers' bodies, clothing and hair.
 - **Quaternius**, Universal Animation Library (CC0): idle, aim, shoot, reload, hit and death animations.
+- **Kokoro-82M** (hexgrad, Apache-2.0): the synthetic voices, run locally. Details are in `web/assets/voice/CREDITS.md`.
 - **three.js examples** (MIT): the walk and run cycles from `Soldier.glb`.
 
 The per-character breakdown is in `web/assets/chars/CREDITS.md`.

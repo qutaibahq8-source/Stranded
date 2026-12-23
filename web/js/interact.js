@@ -138,7 +138,7 @@ export class Interact {
     const it = {
       type: 'note', mesh, pos: mesh.position, radius: 0.6, read: false,
       label: () => `Read: ${title}`,
-      onUse: () => { G.ui.notify(title, 'discovery'); G.ui.subtitle(speaker, text, Math.max(6, text.length / 14)); G.audio.play('ui_open'); if (!it.read) { it.read = true; G.bus.emit('note:read', { title }); } },
+      onUse: () => { G.ui.notify(title, 'discovery'); G.voice.note(title, speaker, text); G.audio.play('ui_open'); if (!it.read) { it.read = true; G.bus.emit('note:read', { title }); } },
     };
     return this.register(it);
   }

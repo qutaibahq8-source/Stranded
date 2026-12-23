@@ -16,6 +16,7 @@ import { WaterSystem } from './world/water.js';
 import { CC0Scatter } from './world/cc0scatter.js';
 import { CollisionWorld } from './world/collision.js';
 import { Vegetation } from './world/vegetation.js';
+import { GroundCover } from './world/groundcover.js';
 import { Weather } from './world/weather.js';
 import { Structures } from './world/structures.js';
 import { AmbientLife } from './world/life.js';
@@ -32,6 +33,8 @@ import { AIManager } from './ai.js';
 import { Interact } from './interact.js';
 import { Plane, PLANE_HOME } from './plane.js';
 import { Cutscene, WAKE } from './cutscene.js';
+import { VoiceOver } from './voice.js';
+import { placeDrawing } from './story.js';
 const _underEd = new THREE.Color();
 import { clamp, damp } from './util/noise.js';
 import { desktopStore, installDesktop } from './desktop.js';
@@ -81,7 +84,7 @@ G.audio = audio;
 function initAudio() {
   try {
     audio.init();
-    audio.setVolumes({ master: G.settings.masterVolume, music: G.settings.musicVolume, sfx: G.settings.sfxVolume, ambience: G.settings.ambienceVolume });
+    audio.setVolumes({ master: G.settings.masterVolume, music: G.settings.musicVolume, sfx: G.settings.sfxVolume, ambience: G.settings.ambienceVolume, voice: G.settings.voiceVolume });
     if (G.state === 'title') audio.setMusic('menu');
   } catch (e) { console.warn('[audio]', e); }
 }
@@ -252,7 +255,7 @@ G.save = () => {
     dead: G.ai.agents.map((a, i) => (!a.alive && a.kind === 'smuggler' ? i : -1)).filter((i) => i >= 0),
     campfires: G.interact.campfires.filter((c) => c.playerBuilt).map((c) => [c.pos.x, c.pos.y, c.pos.z]),
     objectives: [...objState.announced],
-    fishing: G.fishing?.serialize(),
+    fishing: G.fishing?.serialize(), voice: G.voice?.serialize(),
   };
   hotSave = data;
   const ok = store.set(SAVE_KEY, JSON.stringify(data));
@@ -265,12 +268,20 @@ function readSave() {
   return hotSave && hotSave.v === 1 ? hotSave : null;
 }
 
+// How far the camera sees. The volcano is always in view, whatever the setting, and the higher the eye the further
+// off the horizon: with a fixed limit the sea ended in a line well short of the sky from the air or the summit.
+function fitHorizon() {
+  const aloft = G.state === 'intro' || G.state === 'ending' || G.state === 'flight';
+  const far = aloft ? 9000 : clamp(camera.position.y * 45, Math.max(1500, G.settings.viewDistance), 9000);
+  if (Math.abs(far - camera.far) > (far === 9000 ? 1 : 150) || camera.far > 9000) { camera.far = far; camera.updateProjectionMatrix(); }
+}
+
 // ---------------------------------------------------------------- settings
 function applySettings(s, first = false) {
   G.settings = { ...DEFAULT_SETTINGS, ...s };
   const S = G.settings;
   resize();
-  camera.far = Math.max(900, S.viewDistance);
+  fitHorizon();
   if (G.state === 'playing') camera.fov = S.fov;
   camera.updateProjectionMatrix();
   renderer.toneMappingExposure = clamp(S.brightness, 0.6, 1.6);
@@ -285,9 +296,10 @@ function applySettings(s, first = false) {
     post.u.uVignette.value = S.vignette ? 1 : 0;
   }
   G.veg?.applySettings(S);
+  G.cover?.applySettings(S);
   G.cc0?.applySettings(S);
   G.water?.setQuality(S.water);
-  audio.setVolumes({ master: S.masterVolume, music: S.musicVolume, sfx: S.sfxVolume, ambience: S.ambienceVolume });
+  audio.setVolumes({ master: S.masterVolume, music: S.musicVolume, sfx: S.sfxVolume, ambience: S.ambienceVolume, voice: S.voiceVolume });
   if (!first) store.set(SETTINGS_KEY, JSON.stringify(S));
 }
 bus.on('ui:settingsChanged', ({ settings } = {}) => { if (settings) applySettings(settings); });
@@ -316,6 +328,7 @@ async function boot() {
   G.veg = veg;
   await veg.build(prog(0.62, 0.72));
   veg.setGrassTextures(terrain.heightTexture, terrain.grassTexture);
+  G.cover = new GroundCover(scene, terrain);
   // photo-scanned cliffs, boulders, driftwood and deadwood (Poly Haven, CC0)
   G.cc0 = new CC0Scatter(scene, collision);
   await G.cc0.build((p) => prog(0.72, 0.8)(p, 'Placing rocks'));
@@ -330,7 +343,7 @@ async function boot() {
   post = new Post(renderer, scene, camera);
   post.setSky(sky);
   G.clouds = new VolumetricClouds(renderer, sky);
-  post.setClouds(G.clouds);
+  post.setClouds(G.clouds); scene.add(G.clouds.layer);
   G.water.enableRefraction(renderer, G.clouds); post.setWater(G.water);
   G.post = post;
   G.inventory = new Inventory(bus);
@@ -348,6 +361,8 @@ async function boot() {
   G.fish.build();
   G.fishing = new FishingGear(G);
   G.cutscene = new Cutscene(G);
+  G.voice = new VoiceOver(G);
+  placeDrawing(G);
 
   applySettings(G.settings, true);
   ui.setSettings(G.settings);
@@ -365,6 +380,7 @@ async function boot() {
 
   ui.setHasSave(!!readSave());
   requestAnimationFrame(frame);
+  G.voice.load(); // the recordings arrive while the title is up
 
   // a reload requested by New Game / Continue skips the title
   const bootReq = store.sget(BOOT_KEY);
@@ -410,6 +426,7 @@ function resetForNewGame(difficulty) {
   objState.announced = new Set();
   objState.last = '';
   G.fishing?.reset();
+  G.voice?.reset(); G.refreshDrawing?.();
 }
 
 // Restarting after a session in this page reloads, so the island is fresh.
@@ -429,6 +446,8 @@ async function newGame(difficulty) {
   resetForNewGame(difficulty);
   setState('intro');
   input.wantLock = false;
+  await ui.fade(1, 0.6);
+  await G.voice.ready(6); // the opening is cut to its lines
   await G.cutscene.playIntro();
   startPlaying(true);
 }
@@ -449,6 +468,8 @@ function continueGame() {
   G.ai.agents = G.ai.agents.filter((a) => !a.removed);
   for (const c of s.campfires || []) G.interact.addCampfire(new THREE.Vector3(c[0], c[1], c[2]), true);
   G.fishing?.load(s.fishing);
+  // a save from before the voices: don't narrate what has already happened
+  G.voice.reset(s.voice || VoiceOver.guess(s)); G.refreshDrawing();
   G.stats = { ...G.stats, ...(s.stats || {}) };
   G.respawnPoint = s.respawn ? new THREE.Vector3(...s.respawn) : null;
   const P = G.player, p = s.player || {};
@@ -472,6 +493,7 @@ function startPlaying(fresh) {
   input.requestLock();
   audio.setMusic('explore');
   checkObjectives(true);
+  G.voice.onStart(fresh);
   if (fresh) {
     setTimeout(() => G.state === 'playing' && ui.notify('New objective: Find the plane', 'objective'), 900);
     setTimeout(() => G.state === 'playing' && ui.notify(gamepad.mode === 'gamepad' ? 'Left stick to move, right stick to look. X to interact, Y for inventory.' : 'Click to look around. WASD to move, E to interact, Tab for inventory.', 'info'), 4200);
@@ -485,10 +507,12 @@ function pause() {
   ui.closeOverlays();
   ui.showScreen('pause');
   audio.duck(0.6, 0.2);
+  G.voice.hold();
 }
 function resume() {
   if (G.state !== 'paused') return;
   setState('playing');
+  G.voice.release();
   ui.showScreen('game');
   input.wantLock = true;
   input.requestLock();
@@ -501,6 +525,7 @@ bus.on('ui:saveGame', () => { const ok = G.save(); ui.notify(ok ? 'Game saved' :
 bus.on('ui:quitToTitle', () => {
   G.worldDirty = true;
   if (G.state === 'flight' || G.state === 'ending') G.plane.stopEngine();
+  G.voice.silence();
   ui.fade(1, 0.5).then(() => { goTitle(); ui.fade(0, 1); });
 });
 bus.on('ui:skipCutscene', () => G.cutscene.skip());
@@ -652,6 +677,7 @@ function respawn() {
   G.post.u.uDamage.value = 0;
   ui.fade(1, 0).then(() => ui.fade(0, 1.2));
   startPlaying(false);
+  G.voice.onRespawn();
 }
 
 // ---------------------------------------------------------------- flight & ending
@@ -705,11 +731,13 @@ function setTitleCamera(dt) {
 function updateWorld(dt) {
   G.sky.update(dt, G.time, G.hour, camera.position);
   G.weather.update(dt, G.time, camera);
-  if (G.clouds) { G.clouds.update(dt, G.time, camera, G.weather.state); G.sky.clouds.visible = !G.clouds.enabled; }
+  if (G.clouds) { G.clouds.update(dt, G.time, camera, G.weather.state); G.sky.clouds.visible = !G.clouds.enabled; G.clouds.layer.visible = G.clouds.enabled; }
   G.water.update(dt, G.time, camera, G.sky, G.weather.state);
   G.water.syncRefraction(post.sceneRT);
   G.terrain.update(dt, G.time, G.sky.sunFactor);
   G.veg.update(dt, G.time, camera, G.weather.state.wind);
+  G.cover.update(dt, G, camera);
+  fitHorizon();
   G.cc0?.update(camera, dt);
   // smoke and steam take the scene's light (a white scatterer under the sun, sky and any lightning)
   // and the caldera's glow; the plume leans with the trade wind, the way the clouds drift
@@ -774,6 +802,7 @@ function tick(dt) {
   if (st === 'title') setTitleCamera(dt);
   if (st === 'intro' || st === 'ending') G.cutscene.update(dt);
   if (st === 'playing') tickPlaying(dt);
+  G.voice.update(dt);
   if (G.debugCam) { const c = G.debugCam; camera.position.set(c.pos[0], c.pos[1], c.pos[2]); camera.up.set(0, 1, 0); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.fov = c.fov || 60; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
   if (st === 'dead') { G.ai.update(dt); G.player.pitch = damp(G.player.pitch, 0.6, 1, dt); camera.position.y = damp(camera.position.y, G.player.pos.y + 0.3, 2, dt); camera.rotation.z = damp(camera.rotation.z, 0.5, 2, dt); }
   if (st === 'flight') {
@@ -787,13 +816,15 @@ function tick(dt) {
   // post grading
   const u = post.u;
   const P = G.player;
-  u.uUnderwater.value = st === 'playing' && P.underwater ? 1 : 0;
+  const cutUnder = (st === 'intro' || st === 'ending') && G.cutscene.underwater;
+  u.uUnderwater.value = (st === 'playing' && P.underwater) || cutUnder ? 1 : 0;
   post.aerial.uniforms.uUnder.value = u.uUnderwater.value;
   if (u.uUnderwater.value > 0 && G.water?.ocean) {
     // in-scattered light under water follows the light reaching the surface (dark at night)
     const WU = G.water.ocean.material.uniforms;
     const Ed = _underEd.copy(WU.uSunE.value).multiplyScalar(Math.max(WU.uSunDir.value.y, 0) * (WU.uSunFactor?.value ?? 1)).add(WU.uSkyE.value);
     post.aerial.uniforms.uUnderCol.value.set(Ed.r * 0.0022, Ed.g * 0.03, Ed.b * 0.034);
+    if (cutUnder) post.aerial.uniforms.uUnderCol.value.copy(cutUnder);
   }
   renderer.toneMappingExposure = clamp(G.settings.brightness, 0.6, 1.6) * G.sky.exposure;
   u.uLowHealth.value = st === 'playing' ? clamp(1 - P.health / 35, 0, 1) : 0;

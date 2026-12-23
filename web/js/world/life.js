@@ -288,7 +288,7 @@ void main() {
   if (f < 0.004 || max(vC.r, max(vC.g, vC.b)) < 0.001) discard;
   gl_FragColor = vec4(vC * f, 1.0);
 }`;
-function navLights(defs) {
+export function navLights(defs) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(defs.flatMap((d) => d.p), 3));
   g.setAttribute('aCol', new THREE.Float32BufferAttribute(defs.flatMap((d) => d.c), 3));

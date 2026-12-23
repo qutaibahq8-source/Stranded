@@ -314,6 +314,38 @@ export class Terrain {
             tRough = R0 * bw.x + R1 * bw.y + R2 * bw.z;
             vec3 dn = D0 * bw.x + D1 * bw.y + D2 * bw.z;
 
+            // ---- close to the eye: the same material again at a finer scale, wind ripples and single grains in the sand
+            float camD = length(cameraPosition - wp);
+            float closeK = 1.0 - smoothstep(5.0, 24.0, camD);
+            if (closeK > 0.0 && Ng.y > 0.6) {
+              float fl = float(i0), fs = uScale[i0] * 5.7;
+              vec2 fuv = wp.xz * fs + vec2(0.37, 0.71);
+              vec3 fa = textureGrad(uAlb, vec3(fuv, fl), dWx.xz * fs, dWy.xz * fs).rgb, avg = textureLod(uAlb, vec3(0.5, 0.5, fl), 12.0).rgb;
+              float fr = dot(fa, vec3(0.333)) / max(0.02, dot(avg, vec3(0.333)));
+              albedo *= mix(1.0, clamp(fr, 0.45, 1.7), 0.55 * closeK);
+              vec2 ft = textureGrad(uMat, vec3(fuv, fl), dWx.xz * fs, dWy.xz * fs).xy * 2.0 - 1.0;
+              dn += vec3(ft.x, 0.0, ft.y) * 0.55 * closeK * uNStr[i0];
+              float sandK = (i0 <= 1 ? bw.x : 0.0) + (i1 <= 1 && i1 != i0 ? bw.y : 0.0) + (i2 <= 1 && i2 != i1 && i2 != i0 ? bw.z : 0.0);
+              float dryS = smoothstep(0.7, 1.5, h) * sandK * (1.0 - ctrl.a * step(-0.2, h));
+              if (sandK > 0.05) {
+                // ripples across the trade wind, in drifts, fading where they would alias
+                float warp = texture2D(uDetail, wp.xz * 0.21).r * 5.0 + texture2D(uDetail, wp.xz * 0.05).b * 9.0;
+                float ph = dot(wp.xz, vec2(0.86, 0.51)) * 52.0 + warp, lee = sin(ph) + 0.35 * sin(ph * 2.0 + 0.8);
+                float drift = smoothstep(0.42, 0.66, texture2D(uDetail, wp.xz * 0.043).g) * (1.0 - smoothstep(3.0, 13.0, camD)) * dryS;
+                dn += vec3(0.86, 0.0, 0.51) * cos(ph) * 0.26 * drift;
+                albedo *= 1.0 + lee * 0.045 * drift;
+                // grains: pale shell grit and dark volcanic specks, only where they are big enough to see
+                float gk = (1.0 - smoothstep(1.2, 5.5, camD)) * sandK;
+                if (gk > 0.0) {
+                  vec2 gp = wp.xz * 230.0, gc = floor(gp), gf = fract(gp) - 0.5; float gh = fract(sin(dot(mod(gc, 1021.0), vec2(12.9898, 78.233))) * 43758.5453), gm = smoothstep(0.5, 0.2, length(gf));
+                  float fine = texture2D(uDetail, wp.xz * 5.3).r - 0.5;
+                  albedo *= 1.0 + fine * 0.5 * gk;
+                  albedo = mix(albedo, gh > 0.5 ? vec3(0.62, 0.53, 0.42) : vec3(0.1, 0.085, 0.075), gm * gk * (gh > 0.97 || gh < 0.05 ? 0.55 : 0.0));
+                  dn += vec3(gf.x, 0.0, gf.y) * gm * gk * (gh > 0.9 || gh < 0.1 ? 0.9 : 0.25);
+                }
+              }
+            }
+
             // mangrove mud (control alpha above the waterline): smooth dark silt, glossy where it holds water,
             // drying paler and cracked toward the high-tide line; the gravel and sand detail is drowned out
             float mudK = ctrl.a * smoothstep(-0.7, -0.15, h);

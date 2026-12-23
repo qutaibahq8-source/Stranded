@@ -48,26 +48,52 @@ export class Weather {
     this.rain.renderOrder = 7;
     scene.add(this.rain);
 
-    this.boltMat = new THREE.LineBasicMaterial({ color: new THREE.Color(4, 4.4, 6), transparent: true, depthWrite: false, fog: false });
+    this.boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4.4, 6), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
     this.bolts = [];
   }
 
   setTarget(t, immediate = false) { Object.assign(this.target, t); if (immediate) Object.assign(this.state, t); }
 
-  strike(camPos, distance = null) {
-    const r = this.rand;
+  // A bolt out of the cloud base: `distance` from a point, at a compass `angle` (both random when left out).
+  strike(from, distance = null, angle = null) {
+    const r = this.rand, s = this.state;
     const d = distance ?? 300 + r() * 1800;
-    const a = r() * Math.PI * 2;
-    const x = camPos.x + Math.cos(a) * d, z = camPos.z + Math.sin(a) * d;
-    const pts = []; let px = x, pz = z;
-    for (let y = 520; y > 0; y -= 18 + r() * 25) { pts.push(new THREE.Vector3(px, y, pz)); px += (r() - 0.5) * 30; pz += (r() - 0.5) * 30; }
-    pts.push(new THREE.Vector3(px, 0, pz));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.boltMat);
-    line.userData.life = 0.25;
-    line.frustumCulled = false;
+    const a = angle ?? r() * Math.PI * 2;
+    const x = from.x + Math.cos(a) * d, z = from.z + Math.sin(a) * d;
+    const eye = this.eye || from;
+    const w = Math.max(0.35, Math.hypot(x - eye.x, z - eye.z) * 0.0011);    // never thinner than about a pixel
+    const pos = [];
+    // each length of the channel is two crossed ribbons, so it has width from every side
+    const seg = (p, q, w0, w1) => {
+      for (const [ax, az] of [[1, 0], [0, 1]]) {
+        const v = [[p, -w0], [p, w0], [q, w1], [p, -w0], [q, w1], [q, -w1]];
+        for (const [c, k] of v) pos.push(c.x + ax * k, c.y, c.z + az * k);
+      }
+    };
+    const walk = (p, y1, w0, w1, wander, lean) => {
+      const y0 = p.y; let q = p; const nodes = [p];
+      while (q.y > y1) {
+        const n = { x: q.x + (r() - 0.5) * wander + lean.x, y: Math.max(y1, q.y - (9 + r() * 20)), z: q.z + (r() - 0.5) * wander + lean.z };
+        const k = (y) => w0 + (w1 - w0) * (y0 - y) / Math.max(1, y0 - y1);
+        seg(q, n, k(q.y), k(n.y)); q = n; nodes.push(n);
+      }
+      return nodes;
+    };
+    const top = Math.max(420, 1390 - s.storm * 500 - s.overcast * 300);
+    const main = walk({ x, y: top, z }, 0, w * 1.2, w, 30, { x: 0, z: 0 });
+    for (let i = 3 + Math.floor(r() * 4); i > 0; i--) {
+      const p = main[2 + Math.floor(r() * (main.length * 0.65))], la = r() * Math.PI * 2, l = 6 + r() * 12;
+      const b = walk(p, Math.max(8, p.y - 70 - r() * 230), w * 0.6, w * 0.15, 20, { x: Math.cos(la) * l, z: Math.sin(la) * l });
+      if (r() < 0.6 && b.length > 4) walk(b[2], Math.max(8, b[2].y - 30 - r() * 90), w * 0.35, w * 0.1, 16, { x: Math.cos(la + 1.4) * l, z: Math.sin(la + 1.4) * l });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const line = new THREE.Mesh(g, this.boltMat);
+    line.userData.life = 0.32;
+    line.frustumCulled = false; line.castShadow = false;
     this.scene.add(line);
     this.bolts.push(line);
-    this.sky.flash(Math.max(0.4, 1.2 - d / 2500));
+    this.sky.flash(Math.max(0.4, 1.2 - d / 2500), x, z);
     const delay = d / 343;
     setTimeout(() => this.audio?.play(d < 700 ? 'thunder' : 'thunder_far', { volume: Math.max(0.35, 1 - d / 2600) }), delay * 1000);
   }
@@ -95,13 +121,14 @@ export class Weather {
     }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]; b.userData.life -= dt;
-      b.material.opacity = Math.max(0, b.userData.life / 0.25) * (Math.random() < 0.3 ? 0.2 : 1);
+      b.material.opacity = Math.max(0, b.userData.life / 0.32) * (Math.random() < 0.3 ? 0.2 : 1);
       if (b.userData.life <= 0) { this.scene.remove(b); b.geometry.dispose(); this.bolts.splice(i, 1); }
     }
+    this.eye = (this.eye || new THREE.Vector3()).copy(camera.position);
     const u = this.rainUniforms;
     u.uTime.value = time; u.uCam.value.copy(camera.position); u.uAmount.value = s.rain;
     u.uWind.value.set(3 + s.wind * 4 + s.storm * 10, 1 + s.storm * 4);
-    u.uLight.value = 0.25 + this.sky.sunFactor * 0.6 + this.sky.lightning * 1.5;
+    u.uLight.value = (0.25 + this.sky.sunFactor * 0.6) * Math.pow(Math.max(1, this.sky.exposure), -0.42) + (this.sky.flashSeen || 0) * 1.5;   // softer to a night-adapted eye
     this.rain.visible = s.rain > 0.01;
   }
 }

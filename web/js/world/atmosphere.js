@@ -173,7 +173,7 @@ const SKYVIEW_FRAG = COMMON + /* glsl */`
 // night and lightning folded in. Units match the scene lights (a white surface under full sun ~ 1).
 export const ATMO_GLSL = /* glsl */`
   uniform sampler2D uSkyLUT; uniform sampler2D uTLUT;
-  uniform vec3 uAtmoSun; uniform float uSunIllum; uniform vec3 uNightSky; uniform vec3 uOvercast; uniform float uGloom; uniform float uAtmoFlash;
+  uniform vec3 uAtmoSun; uniform float uSunIllum; uniform vec3 uNightSky; uniform vec3 uOvercast; uniform float uGloom; uniform float uAtmoFlash; uniform vec3 uFlashDir;
   vec3 atmoSkyLUT(vec3 rayDir) {
     const float h = ${VIEW_H.toFixed(5)};
     const float horizonAngle = ${Math.acos(Math.sqrt(VIEW_H * VIEW_H - GR * GR) / VIEW_H).toFixed(7)};
@@ -194,7 +194,10 @@ export const ATMO_GLSL = /* glsl */`
     vec3 c = atmoSkyLUT(dd) * uSunIllum;
     c += uNightSky * (0.55 + 0.45 * sqrt(max(dd.y, 0.0)));
     c = mix(c, uOvercast * (1.0 + 2.0 * max(dd.y, 0.0)) / 3.0, uGloom);
-    c += vec3(0.75, 0.8, 1.0) * uAtmoFlash * (0.25 + 0.5 * max(dd.y, 0.0));
+    // lightning lights the haze on its own side of the sky; uFlashDir points at it, and shortens to 0 when it is overhead
+    float fk = length(uFlashDir);
+    float toward = fk > 0.001 ? max(0.0, dot(dd, uFlashDir) / fk) : 1.0;
+    c += vec3(0.75, 0.8, 1.0) * uAtmoFlash * (0.25 + 0.5 * max(dd.y, 0.0)) * mix(1.0, 0.1 + 1.1 * pow(toward, 5.0), fk);
     return c;
   }
   vec3 atmoSunTransmittance(vec3 sunDir) {
@@ -260,7 +263,7 @@ export class Atmosphere {
       uSkyLUT: { value: this.skyRT.texture }, uTLUT: { value: this.tRT.texture },
       uAtmoSun: { value: new THREE.Vector3(0, 1, 0) }, uSunIllum: { value: 4 },
       uNightSky: { value: new THREE.Vector3(0.0008, 0.0014, 0.0032) }, uOvercast: { value: new THREE.Vector3(0.3, 0.32, 0.35) },
-      uGloom: { value: 0 }, uAtmoFlash: { value: 0 },
+      uGloom: { value: 0 }, uAtmoFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3() },
     };
     this.bakeStatic();
     this.lastSunAlt = -10;

@@ -13,7 +13,11 @@ stranded/
     main.js                 Boot, renderer, state machine, main loop
     data.js                 Items, recipes, POIs, parts, settings defaults (shared)
     events.js               Event bus (shared)
-    audio.js                Procedural Web Audio engine (no audio files)
+    audio.js                Procedural Web Audio engine (the only recordings are the voices)
+    voice.js                Spoken lines: what is said, when, and in what order (see Voices)
+    voice/                  script.json (every line, its speaker and effect) and durations.json (generated)
+    cutscene.js             The opening and the ending, shot by shot
+    cockpit.js              Working dials fitted to the plane's panel for the cutscenes
     ui/ui.js                All DOM UI: menus, settings, HUD, inventory, map, subtitles
     ui/ui.css               UI styles (imported as text by esbuild)
     ui/icons.js             Inline SVG item & HUD icons
@@ -23,6 +27,7 @@ stranded/
     post.js                 Post chain; ends with the resample pass (supersample or upscale + RCAS sharpening)
     ...                     world/, player, ai, plane, cutscene, fx, etc.
   web/fonts/                UI fonts (OFL) for the offline desktop build
+  tools/voice/              make_voice.py voices the script; takes/ holds recordings that replace a line
   tools/build.mjs           Bundles everything into dist/ (browser), dist-artifact/ and dist-desktop/
   desktop/                  Electron shell (main.js, preload.js), electron-builder config, Steam/Epic guides
   .github/workflows/        desktop.yml builds Windows, macOS and Linux packages
@@ -48,6 +53,13 @@ Run: `npm run assets` (Blender) then `npm run build`. Blender runs headless thro
   - `habitatAt(x, z)` classifies water as pool, drop-off, reef, mangrove, flats or lagoon. Schools are spawned 20–75 m from the player by habitat, swim between waypoints that keep their depth, and bolt (`flee`) inside `threat()` (larger when you run, smaller when you crouch or dive). `scare(pos, r)` is used by splashes and gunshots.
   - Fish have a `mode`: `school`, `ctl` (moved by the fishing gear), `hooked`, `trap` (pacing inside a trap) or `gone`. `fishNear`, `detach`, `spawnLoose`, `release`, `steer` and `hitTest` (ray against each fish's body capsule) are for `fishing.js`. A pressure map thins out fish where you've fished a lot.
 - `../fishing.js` (`FishingGear`, `G.fishing`): the rod's states (`idle`, `charge`, `flying`, `float`, `approach`, `nibble`, `take`, `fight`, `retrieve`), the float and line, the bite timer, the tension model, spear and arrow catches, traps and the catch log. `Weapons` asks it for the rod model (`makeRod`) and pose offsets (`rodPose`), routes spear thrusts (`spearStrike`) and wet arrows (`arrowHit`), and calls `placeTrap` for the trap ghost. A catch emits `fish:caught` (`species`, `weight`, `method`, `newSpecies`, `speciesCount`, `speciesTotal`, `total`), which unlocks `ACH_FIRST_FISH`, `ACH_ALL_FISH` and `ACH_BIG_FISH` on desktop. The save holds `fishing: { log, baited, traps }`.
+- `groundcover.js` (`GroundCover`, `G.cover`): shells, coral, seaweed, pebbles, leaves, twigs, fronds, flowers and vines.
+  - `KINDS` lists each one: pieces per tile, tile half-width, size, tints, and `cover(g)`, the chance that a piece stays, from the ground under it (`h`, `land`, `wrack`, `dirt`, `jungle`, `scoria`, `coral`, `grass`, `patchy`).
+  - Pieces sit on a tile that wraps around the camera. `settle()` places a piece only when it comes round to new ground, using the terrain mesh's own triangles, and uploads the pieces that belong there. One draw call per kind; they shrink away before the tile's edge. The count follows the vegetation setting, and `grass: false` turns them off.
+  - `Footprints` keeps the last 260 prints as quads that multiply the ground's light. Anything that walks can call `track(key, x, z, stride, size)`. Prints near the waterline fade in seconds.
+- `clouds.js`: the clouds are drawn inside the scene by `G.clouds.layer`, a quad at the far plane drawn before every other transparent object, so rain, smoke, sparks and birds show in front of them.
+- Lightning: `weather.strike(from, distance, angle)` draws a bolt and calls `sky.flash(intensity, x, z)`. The flash lights the clouds, the haze and the ground from that side, and is scaled by the eye's exposure so it doesn't wash out the night. `sky.flashSeen` is the scaled value.
+- The sky writes no depth, so a depth of exactly 1 means sky in the post passes. `fitHorizon()` in `main.js` sets `camera.far` from the eye's height, and never less than 1500 m so the volcano is always in view.
 - The terrain height texture is RGBA half float: r = height, g = metres outside the reef crest, b = sheltered mangrove water (no surf, brown water). The terrain control map's alpha is coral under water and mangrove mud above it.
 - New points of interest are in `data.js` `POIS` with a `region`. Discovering every one emits `poi:discovered` with `count === total`, which unlocks `ACH_EXPLORER` on desktop.
 
@@ -81,18 +93,26 @@ Materials: Principled BSDF only (base color, metallic, roughness, emission, alph
 export class AudioEngine {
   init()                                  // call from a user gesture; safe to call twice; no-op without Web Audio
   get ready()                             // true once context is running
-  setVolumes({ master, music, sfx, ambience })   // 0..1 each
+  setVolumes({ master, music, sfx, ambience, voice })   // 0..1 each
   setListener(pos, forward, up)           // THREE.Vector3-likes, every frame
   setAmbience({ wind, rain, ocean, jungle, storm, cave, underwater })  // 0..1 targets, smoothed internally
   play(name, { position, volume = 1, pitch = 1, distance = 30 } = {}) // one-shot; position optional (2D if absent)
   startLoop(name, opts) -> { setVolume(v), setPitch(p), setPosition(v3), setParam(k, v), stop(fadeSec) }
   setMusic(state)                         // 'menu' | 'explore' | 'tension' | 'combat' | 'storm' | 'victory' | 'none'
+  playBuffer(buffer, { position, distance, volume, offset }) -> { stop(fadeSec) }   // a decoded recording on the voice bus
   duck(amount = 0.5, seconds = 1)         // temporarily lower music/ambience (cutscene dialog, explosions)
   suspend() / resume()
 }
 ```
 One-shots: `thunder`, `thunder_far`, `gunshot_rifle`, `gunshot_pistol`, `gunshot_far`, `bow_release`, `arrow_hit`, `bullet_impact`, `bullet_whiz`, `ricochet`, `footstep_sand`, `footstep_grass`, `footstep_rock`, `footstep_wood`, `footstep_water`, `swing`, `hit_wood`, `hit_stone`, `hit_flesh`, `hit_metal`, `pickup`, `craft`, `eat`, `drink`, `bandage`, `hurt`, `death`, `splash_small`, `splash_big`, `explosion`, `metal_creak`, `metal_tear`, `reload`, `empty_click`, `repair`, `ui_hover`, `ui_click`, `ui_back`, `ui_open`, `objective`, `heartbeat`, `enemy_alert`, `boar_grunt`, `boar_squeal`, `crab_click`, `jump`, `land`, `gasp`, `fire_ignite`, `engine_start`, `engine_sputter`, `wave_crash`.
 Loops: `engine` (params `rpm` 0..1, `throttle` 0..1), `campfire`, `torch`, `waterfall`, `lava`, `generator`, `rain_on_metal`, `wind_cockpit`.
+
+## Voices (`web/js/voice.js`)
+
+- `script.json` holds every line: `id`, `who` (shown in the subtitle), `text`, the voice and its effect, and `note` for the title of a note it reads. The recordings are one file, `web/assets/voice/lines.json` (`{ id: base64 mp3 }`), loaded behind the title screen. If it doesn't load, the game plays with subtitles only.
+- `line(id)` is for cutscenes: it speaks at once and returns the line's length, so a shot can be cut to it. `say(id, { prio, delay, ttl, once })` is for play: it waits its turn, and only a line two priority steps higher interrupts. `now(group, ids, every)` rotates a few lines with a cooldown. `note(title, speaker, text)` reads a note, and `bark(agent, id)` plays from where a smuggler stands.
+- `hold()` and `release()` pause a line and pick it up where it stopped. `serialize()` saves which once-only lines have been said, and `VoiceOver.guess(save)` works that out for a save made before there were voices.
+- The `narrator` setting is `full`, `story` (only lines at `STORY` priority or above) or `off`. Notes, smugglers' shouts and cutscenes always speak.
 
 ## Render resolution (`data.js` renderRatios, `main.js` resize, `post.js` ResamplePass)
 

@@ -89,7 +89,7 @@ const MARCH_FRAG = ATMO_GLSL + /* glsl */`
   uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uCamPos;
   uniform vec3 uLightDir; uniform vec3 uLightCol; uniform vec3 uAmbTop; uniform vec3 uAmbBottom;
   uniform float uCover; uniform float uDensity; uniform float uBase; uniform float uTop; uniform vec3 uWindOff;
-  uniform float uFrame; uniform float uSteps; uniform float uFlash; uniform float uDark;
+  uniform float uFrame; uniform float uSteps; uniform float uFlash; uniform vec3 uFlashAt; uniform float uDark;
   varying vec2 vUv;
 
   float remap(float v, float l0, float h0, float l1, float h1) { return l1 + (v - l0) * (h1 - l1) / (h0 - l0); }
@@ -159,7 +159,8 @@ const MARCH_FRAG = ATMO_GLSL + /* glsl */`
         float powder = 1.0 - exp(-od * 2.0 - d * 0.6);
         vec3 amb = mix(uAmbBottom, uAmbTop, h) * (0.55 + 0.45 * h);
         vec3 S = (uLightCol * sun * mix(1.0, powder, 0.55) * 1.4 + amb) * (1.0 - uDark * 0.75);
-        S += vec3(0.75, 0.8, 1.0) * uFlash * 6.0 * (1.0 - h * 0.5);
+        // lightning glows from inside the cloud it struck out of, and fades with distance from it
+        S += vec3(0.75, 0.8, 1.0) * uFlash * 6.0 * (1.0 - h * 0.5) * mix(0.5, 0.05 + 1.3 * exp(-length(p.xz - uFlashAt.xy) / 900.0), uFlashAt.z) * exp(-t / 14000.0);
         float ext = d * SIGMA;
         float st = exp(-ext * dt);
         L += T * S * (1.0 - st);
@@ -198,7 +199,8 @@ const RESOLVE_FRAG = /* glsl */`
     vec4 clip = uPrevVP * vec4(dir, 0.0);
     vec2 puv = clip.xy / clip.w * 0.5 + 0.5;
     float ok = (clip.w > 0.0 && all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0)))) ? 1.0 : 0.0;
-    vec4 pad = (hi - lo) * 0.25 + 0.01;
+    // the allowance is relative to the light, so a lightning flash does not linger in the dark
+    vec4 pad = (hi - lo) * 0.25 + vec4(hi.rgb * 0.04 + 1e-4, 0.01);
     vec4 hist = clamp(texture2D(tHist, puv), lo - pad, hi + pad);
     float b = ok * uBlend;
     // with little or no history, lean on the spatial filter instead of the raw noisy march
@@ -232,7 +234,7 @@ export class VolumetricClouds {
       uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uLightCol: { value: new THREE.Color() },
       uAmbTop: { value: new THREE.Color() }, uAmbBottom: { value: new THREE.Color() },
       uCover: { value: 0.4 }, uDensity: { value: 1 }, uBase: { value: 1350 }, uTop: { value: 2900 }, uWindOff: { value: this.wind },
-      uFrame: { value: 0 }, uSteps: { value: this.steps }, uFlash: { value: 0 }, uDark: { value: 0 },
+      uFrame: { value: 0 }, uSteps: { value: this.steps }, uFlash: { value: 0 }, uFlashAt: { value: new THREE.Vector3() }, uDark: { value: 0 },
     };
     this.marchMat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: MARCH_FRAG, depthTest: false, depthWrite: false });
     this.resolveUniforms = { tCur: { value: this.cur.texture }, tHist: { value: null }, uProjInv: this.uniforms.uProjInv, uCamWorld: this.uniforms.uCamWorld, uPrevVP: { value: this.prevVP }, uBlend: { value: 0.85 }, uTexel: { value: new THREE.Vector2(0.25, 0.25) } };
@@ -242,6 +244,16 @@ export class VolumetricClouds {
     this.qScene = new THREE.Scene(); this.qScene.add(this.quad);
     this.qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.w = 0; this.h = 0;
+    // drawn in the scene right behind everything see-through (rain, smoke, sparks, birds): a full-screen quad at the
+    // far plane, so it only lands on sky; colour + sky * transmittance
+    this.layer = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { tClouds: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D tClouds; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tClouds, vUv); }',
+      transparent: true, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    }));
+    this.layer.frustumCulled = false; this.layer.renderOrder = -7; this.layer.visible = false;
   }
 
   get texture() { return this.hist[this.ping].texture; }
@@ -281,6 +293,7 @@ export class VolumetricClouds {
     U.uTop.value = 2900 + weather.storm * 1500;
     U.uDark.value = Math.max(weather.storm * 0.7, weather.overcast * 0.35);
     U.uFlash.value = U.uAtmoFlash.value;
+    if (sky.flashAt) U.uFlashAt.value.set(sky.flashAt.x, sky.flashAt.z, 1); else U.uFlashAt.value.z = 0;
     // light above the clouds is not dimmed by the clouds themselves
     const night = sky.sunFactor < 0.02;
     U.uLightDir.value.copy(night ? sky.moonDir : sky.sunDir);
@@ -309,6 +322,7 @@ export class VolumetricClouds {
     r.setRenderTarget(dst); r.render(this.qScene, this.qCam);
     this.ping = 1 - this.ping;
     this.hasHistory = true;
+    this.layer.material.uniforms.tClouds.value = this.texture;
     r.setRenderTarget(prevRT); r.autoClear = prevAuto;
     // remember this frame's rotation-only view-projection for the next reprojection
     _rot.extractRotation(camera.matrixWorld).invert();

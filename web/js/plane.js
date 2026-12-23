@@ -52,7 +52,12 @@ export class Plane {
     this.mode = 'wreck';           // 'wreck' | 'flight' | 'crashed' | 'escaped'
     this.root = new THREE.Group();
     this.model = cloneAsset('plane') || procPlane();
-    this.model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      // the cabin's front wall lies in the same plane as the engine mount behind it: pull it forward so they don't flicker
+      if (o.material?.name === 'cabin_liner' || o.material?.name === 'firewall_steel') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; o.material.polygonOffsetUnits = -4; }
+    });
     this.root.add(this.model);
     this.nodes = {};
     for (const [id, node] of Object.entries(PART_NODES)) this.nodes[id] = this.model.getObjectByName(node);
@@ -166,7 +171,7 @@ export class Plane {
     // inspect: list what is still missing
     const miss = this.missingParts().map((id) => ITEMS[id].name);
     const fuelTxt = this.fuelFull() ? '' : ` Fuel ${this.fuel}/3 cans.`;
-    G.ui.subtitle('You', miss.length ? `Still missing: ${miss.join(', ')}.${fuelTxt}` : `Every part is back on. She needs fuel.${fuelTxt}`, 6);
+    G.voice.start(miss.length ? 'missing' : 'needfuel', { text: miss.length ? `Still missing: ${miss.join(', ')}.${fuelTxt}` : `Every part is back on. She needs fuel.${fuelTxt}`, linger: 3 });
   }
 
   search() {
@@ -177,7 +182,6 @@ export class Plane {
     G.giveItem('flare_gun', 1);
     G.giveItem('bandage', 2);
     G.giveItem('bottled_water', 1);
-    G.ui.subtitle("Pilot's log", "23:31. Storm cell where there shouldn't be one. Lost the HF. Turning back for Papeete. One soul on board. Me.", 8);
     G.bus.emit('plane:searched');
   }
 

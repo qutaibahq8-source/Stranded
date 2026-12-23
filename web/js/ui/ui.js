@@ -76,7 +76,7 @@ function settingsSchema(D) {
       { key: 'clouds', label: 'Clouds', type: 'seg', options: [['off', 'Flat'], ['low', 'Low'], ['high', 'High'], ['ultra', 'Ultra']], cost: 3, help: 'Volumetric cumulus that drift with the wind and light up at sunrise and sunset. Flat uses a painted cloud layer instead.' },
       { key: 'bloom', label: 'Bloom', type: 'toggle', cost: 1, help: 'Glow around bright light: sun glare on the lagoon, campfires, muzzle flashes and the lava pool.' },
       { group: 'World' },
-      { key: 'viewDistance', label: 'View distance', type: 'range', min: 600, max: 3200, step: 100, fmt: (v) => v + ' m', cost: 2, help: 'How far terrain detail and objects are drawn before they fade into the sea haze.' },
+      { key: 'viewDistance', label: 'View distance', type: 'range', min: 600, max: 3200, step: 100, fmt: (v) => v + ' m', cost: 2, help: 'How far plants, people and objects are drawn. The island itself is always in view.' },
       { key: 'vegetation', label: 'Vegetation density', type: 'range', min: 0.2, max: 1, step: 0.05, fmt: PCT, cost: 3, help: 'How many palms, jungle trees, bushes and rocks are placed across the island. Affects how easily you can hide.' },
       { key: 'grass', label: 'Grass', type: 'toggle', cost: 2, help: 'Wind-animated grass on the dunes and the jungle floor.' },
       { key: 'water', label: 'Water quality', type: 'seg', options: [['low', 'Low'], ['high', 'High']], cost: 2, help: 'High adds sky reflections, depth-tinted lagoon color and shoreline foam.' },
@@ -101,6 +101,8 @@ function settingsSchema(D) {
       { key: 'musicVolume', label: 'Music', type: 'range', min: 0, max: 1, step: 0.01, fmt: PCT, help: 'The adaptive score. It shifts with exploration, tension and combat.' },
       { key: 'sfxVolume', label: 'Effects', type: 'range', min: 0, max: 1, step: 0.01, fmt: PCT, help: 'Gunfire, footsteps, tools, impacts and interface sounds.' },
       { key: 'ambienceVolume', label: 'Ambience', type: 'range', min: 0, max: 1, step: 0.01, fmt: PCT, help: 'Surf, wind, rain, jungle insects and birds.' },
+      { key: 'voiceVolume', label: 'Voices', type: 'range', min: 0, max: 1, step: 0.01, fmt: PCT, help: 'The pilot, the radio, the smugglers and notes read aloud.' },
+      { key: 'narrator', label: 'Narration', type: 'seg', options: [['full', 'Full'], ['story', 'Story only'], ['off', 'Off']], help: 'How often your character speaks while you play. Story only keeps the plane, the parts and the people. Cutscenes and notes are always voiced.' },
       { key: 'subtitles', label: 'Subtitles', type: 'toggle', help: 'Shows dialogue and radio chatter at the bottom of the screen.' },
     ],
     controls: [
@@ -1846,12 +1848,12 @@ export function createUI({ root, bus, settings, data } = {}) {
     if (!letterboxOn) hideSkip();
   }
   let cardToken = 0;
-  function titleCard(lines, seconds = 4) {
+  function titleCard(lines, seconds = 4, o = {}) {
     const arr = (Array.isArray(lines) ? lines : [lines]).filter((l) => l != null && l !== '');
     const token = ++cardToken;
     const secs = Math.max(1, +seconds || 4);
     const fd = Math.min(0.9, secs / 3);
-    cardEl.innerHTML = `<div class="cd-inner"><div class="cd-l1">${esc(arr[0] || '')}</div>${arr.length > 1 ? '<div class="cd-rule"></div>' : ''}${arr.slice(1).map((l) => `<div class="cd-ln">${esc(l)}</div>`).join('')}</div>`;
+    cardEl.innerHTML = `<div class="cd-inner${o.logo ? ' is-logo' : ''}${o.low ? ' is-low' : ''}"><div class="cd-l1">${esc(arr[0] || '')}</div>${arr.length > 1 ? '<div class="cd-rule"></div>' : ''}${arr.slice(1).map((l) => `<div class="cd-ln">${esc(l)}</div>`).join('')}</div>`;
     const inner = cardEl.firstChild;
     inner.style.transitionDuration = fd + 's';
     void inner.offsetWidth;

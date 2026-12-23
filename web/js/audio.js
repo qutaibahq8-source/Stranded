@@ -1,7 +1,8 @@
 // =====================================================================
 //  STRANDED — procedural audio engine
 //  Every sound, ambience bed and music cue is synthesized in real time
-//  with the Web Audio API. No audio files. No imports.
+//  with the Web Audio API. No imports. Recorded speech (voice.js) is
+//  played through its own voice bus.
 //  Public API: see ARCHITECTURE.md "Audio API".
 // =====================================================================
 
@@ -711,6 +712,15 @@ const SOUNDS = {
     v.burst(t, { kind: 'pink', ft: 'bandpass', f: 600, f2: 2000, sweep: 0.3, q: 0.7, a: 0.06, d: 0.5, g: 0.2 });
     for (let i = 0; i < 7; i++) v.burst(t + rand(0.1, 1.0), { ft: 'highpass', f: rand(2000, 5000), a: 0.0005, d: rand(0.005, 0.02), g: rand(0.15, 0.4) });
     return 1.2;
+  } },
+  stall_horn: { send: 0.04, dist: 12, fn(v, t, p) {
+    v.tone(t, { type: 'square', f: 590 * p, a: 0.004, h: 0.2, d: 0.03, g: 0.1, ft: 'lowpass', ff: 2200 });
+    v.tone(t, { type: 'square', f: 884 * p, a: 0.004, h: 0.2, d: 0.03, g: 0.05, ft: 'lowpass', ff: 2600 });
+  } },
+  cutting_torch: { send: 0.25, dist: 40, fn(v, t, p) {
+    v.burst(t, { kind: 'white', ft: 'highpass', f: 2600 * p, a: 0.01, h: 0.14, d: 0.12, g: 0.16 });
+    v.burst(t, { kind: 'brown', ft: 'bandpass', f: 420 * p, q: 0.8, a: 0.01, h: 0.12, d: 0.1, g: 0.3 });
+    for (let i = 0; i < 3; i++) v.burst(t + rand(0, 0.2), { kind: 'white', ft: 'bandpass', f: rand(3000, 6000), q: 3, a: 0.001, d: 0.02, g: 0.35 });
   } },
   engine_start: { send: 0.2, dist: 150, fn(v, t, p) {
     // starter whine
@@ -1644,7 +1654,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this._offline = false;
-    this._vol = { master: 0.8, music: 0.55, sfx: 0.9, ambience: 0.8 };
+    this._vol = { master: 0.8, music: 0.55, sfx: 0.9, ambience: 0.8, voice: 1 };
     this._amb = { wind: 0, rain: 0, ocean: 0, jungle: 0, mangrove: 0, storm: 0, cave: 0, underwater: 0, night: 0 };
     this._ambApplied = {};
     this._lpos = { x: 0, y: 0, z: 0 };
@@ -1743,6 +1753,9 @@ export class AudioEngine {
     this.ambDuck = G(1); this.ambWetDuck = G(1);
     this.ambDry.connect(this.ambDuck); this.ambDuck.connect(this.world);
     this.ambWet.connect(this.ambWetDuck); this.ambWetDuck.connect(this.revIn);
+    // speech: the narration goes straight to the master; voices in the world go through it (and its muffle)
+    this.voiceIn = G(this._vol.voice); this.voiceIn.connect(this.master);
+    this.voiceWorld = G(this._vol.voice); this.voiceWorld.connect(this.world);
     // music
     this.musicFilter = ctx.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 20000;
     this.musicDuck = G(1);
@@ -1771,7 +1784,7 @@ export class AudioEngine {
   // ------------------------------------------------------------- volumes
   setVolumes(v = {}) {
     if (!v || typeof v !== 'object') return;
-    for (const k of ['master', 'music', 'sfx', 'ambience']) if (v[k] != null) this._vol[k] = clamp(num(v[k], this._vol[k]), 0, 1);
+    for (const k of ['master', 'music', 'sfx', 'ambience', 'voice']) if (v[k] != null) this._vol[k] = clamp(num(v[k], this._vol[k]), 0, 1);
     if (v.amb != null) this._vol.ambience = clamp(num(v.amb, this._vol.ambience), 0, 1);
     this._applyVolumes(0.05);
   }
@@ -1782,6 +1795,7 @@ export class AudioEngine {
     set(this.musicIn, this._vol.music); set(this.musicRevIn, this._vol.music);
     set(this.sfxDry, this._vol.sfx); set(this.sfxWet, this._vol.sfx);
     set(this.ambDry, this._vol.ambience); set(this.ambWet, this._vol.ambience);
+    set(this.voiceIn, this._vol.voice); set(this.voiceWorld, this._vol.voice);
   }
 
   duck(amount = 0.5, seconds = 1) {
@@ -1833,6 +1847,35 @@ export class AudioEngine {
   _setPannerPos(p, pos) {
     const x = num(pos.x, 0), y = num(pos.y, 0), z = num(pos.z, 0);
     if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+  }
+
+  // ------------------------------------------------------------- recorded speech
+  // Plays a decoded AudioBuffer. With a position it is heard from there, otherwise close and centred.
+  playBuffer(buffer, opts = {}) {
+    if (!buffer || !this._canPlay()) return null;
+    const ctx = this.ctx, now = ctx.currentTime, from = clamp(num(opts.offset, 0), 0, buffer.duration);
+    if (from >= buffer.duration - 0.02) return null;
+    const src = ctx.createBufferSource(), g = ctx.createGain(), owner = { nodes: [src, g] };
+    src.buffer = buffer; src.connect(g);
+    const vol = clamp(num(opts.volume, 1), 0, 3);
+    g.gain.setValueAtTime(from > 0 ? 0 : vol, now);
+    if (from > 0) g.gain.linearRampToValueAtTime(vol, now + 0.04);
+    if (opts.position) {
+      const d = this._distTo(opts.position), distance = Math.max(1, num(opts.distance, 25));
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = airCutoff(d); lp.Q.value = 0.5; owner.nodes.push(lp);
+      const pan = this._makePanner(opts.position, distance, owner);
+      g.connect(lp); lp.connect(pan); pan.connect(this.voiceWorld);
+      const wet = ctx.createGain(); wet.gain.value = 0.16 * this._vol.voice * (1 + Math.min(2, d / distance)); owner.nodes.push(wet);
+      lp.connect(wet); wet.connect(this.revIn);
+    } else g.connect(this.voiceIn);
+    src.onended = () => { for (const n of owner.nodes) { try { n.disconnect(); } catch (e) { /* gone */ } } };
+    src.start(now, from);
+    return {
+      stop: (fade = 0.1) => {
+        const t = ctx.currentTime;
+        try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); src.stop(t + fade + 0.02); } catch (e) { /* already ended */ }
+      },
+    };
   }
 
   // ------------------------------------------------------------- one-shots

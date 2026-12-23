@@ -361,7 +361,7 @@
 .scr-ending.is-roll { background: rgba(4, 7, 9, .82); }
 .end-title { font-family: var(--f-logo); text-transform: uppercase; font-size: clamp(64px, 132u, 260px); line-height: .9; animation: sui-rise 1.6s ease-out both; }
 .end-sub { margin-top: 16u; font-family: var(--f-mono); font-size: 13u; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); animation: sui-in 1.2s ease-out .8s both; }
-.end-stats { margin-top: 48u; width: min(660u, 100%); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); animation: sui-rise 1s ease-out 1.6s both; }
+.end-stats { margin: 48u auto 0; width: min(660u, 100%); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); animation: sui-rise 1s ease-out 1.6s both; }
 .end-stat { background: rgba(10, 16, 19, .9); padding: 18u 20u 20u; text-align: left; }
 .end-stat .es-val { font-family: var(--f-mono); font-size: 30u; font-weight: 600; font-variant-numeric: tabular-nums; }
 .end-stat .es-lbl { margin-top: 4u; font-family: var(--f-head); font-size: 12u; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
@@ -389,6 +389,11 @@
 .sui-letterbox.is-on i { transform: none; }
 .sui-card .cd-inner { text-align: center; opacity: 0; transition: opacity .9s ease; padding: 0 16px; }
 .sui-card .cd-inner.is-on { opacity: 1; }
+.sui-card .cd-inner.is-logo .cd-l1 { font-family: var(--f-logo); font-weight: 400; font-size: clamp(44px, 150u, 260px); letter-spacing: .05em; padding-left: .05em; line-height: .95; text-shadow: 0 2px 30px rgba(0, 0, 0, .45); }
+.sui-card .cd-inner.is-low { align-self: end; justify-self: start; text-align: left; padding: 0 0 max(150u, 17vh) max(70u, 6vw); text-shadow: 0 1px 8px rgba(0, 0, 0, .7); }
+.sui-card .cd-inner.is-low .cd-l1 { font-size: clamp(18px, 24u, 44px); letter-spacing: .3em; padding-left: 0; }
+.sui-card .cd-inner.is-low .cd-ln { color: inherit; }
+.sui-card .cd-inner.is-low .cd-rule { margin-left: 0; }
 .sui-card .cd-l1 { font-family: var(--f-head); font-weight: 600; font-size: clamp(22px, 34u, 64px); letter-spacing: .42em; text-transform: uppercase; padding-left: .42em; }
 .sui-card .cd-ln { margin-top: 12u; font-family: var(--f-mono); font-size: clamp(12px, 14u, 26px); letter-spacing: .2em; color: var(--dim); text-transform: uppercase; }
 .sui-card .cd-rule { width: 54u; height: 2px; background: var(--orange); margin: 18u auto 4u; }

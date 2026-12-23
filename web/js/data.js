@@ -212,6 +212,8 @@ export const DEFAULT_SETTINGS = {
   musicVolume: 0.55,
   sfxVolume: 0.9,
   ambienceVolume: 0.8,
+  voiceVolume: 1.0,
+  narrator: 'full',         // 'full' | 'story' | 'off': how often the pilot speaks while you play
   subtitles: true,
   // controls
   mouseSensitivity: 1.0,    // 0.2 .. 3.0
@@ -264,7 +266,10 @@ export const LOADING_TIPS = [
 export const CREDITS = [
   ['A game made with', 'Three.js · Blender · Web Audio'],
   ['Design, code & world', 'Claude Code'],
-  ['3D assets', 'Procedurally modeled in Blender 5.3'],
+  ['3D assets', 'Modeled in Blender 5.3'],
+  ['Scanned rocks, props & weapons', 'Poly Haven (CC0)'],
+  ['Characters & animation', 'MakeHuman community · Quaternius · three.js examples'],
   ['Sound & music', 'Synthesized in real time with Web Audio'],
+  ['Voices', 'Kokoro-82M, an open speech model'],
   ['Special thanks', 'Everyone who ever crash-landed and kept going'],
 ];

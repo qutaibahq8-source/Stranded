@@ -212,7 +212,11 @@ export class SkySystem {
   }
 
   setWeather(w) { Object.assign(this.weather, w); }
-  flash(intensity = 1) { this.lightning = Math.max(this.lightning, intensity); }
+  // lightning; at (x, z) it lights that side of the sky, without a place the whole of it
+  flash(intensity = 1, x, z) {
+    this.lightning = Math.max(this.lightning, intensity);
+    this.flashAt = x === undefined ? null : { x, z };
+  }
 
   // CPU-side colours for fill light, clouds and anything that wants a sky tint
   refreshColors() {
@@ -249,7 +253,7 @@ export class SkySystem {
     U.uGloom.value = clamp(gloom * 1.05, 0, 0.97);
     const day = smoothstep(-0.1, 0.25, this.sunDir.y);
     const ovZ = SUN_E * (0.006 + 0.16 * day) * (1 - 0.62 * W.storm) + 0.004 * moonUp;
-    U.uOvercast.value.set(ovZ * 0.86, ovZ * 0.92, ovZ);
+    U.uOvercast.value.set(ovZ * (0.5 + 0.36 * day), ovZ * (0.7 + 0.22 * day), ovZ);   // as blue as the rest of the sky by night
     const night = 1 + 3.5 * moonUp;
     U.uNightSky.value.set(0.0009 * night, 0.0016 * night, 0.0036 * night);
 
@@ -291,9 +295,17 @@ export class SkySystem {
     // --- lightning
     if (this.lightning > 0) this.lightning = Math.max(0, this.lightning - dt * 3.2);
     const fl = this.lightning > 0 ? this.lightning * (0.6 + 0.4 * Math.sin(time * 90)) : 0;
-    this.flashLight.intensity = fl * 6;
-    this.hemi.intensity += fl * 2.5;
-    U.uAtmoFlash.value = fl;
+    // measured against the eye's adaptation: as strong to look at in the dead of night as under a grey noon
+    const seen = fl * Math.pow(this.exposure, -0.85);
+    this.flashSeen = seen;
+    this.flashLight.intensity = seen * 4.5;
+    this.hemi.intensity += seen * 1.2;
+    U.uAtmoFlash.value = seen;
+    if (fl > 0) {
+      const at = focus && this.flashAt, dx = at ? at.x - focus.x : 0, dz = at ? at.z - focus.z : 0, d = Math.hypot(dx, dz), k = smoothstep(60, 420, d);
+      U.uFlashDir.value.set(dx / Math.max(1, d) * k, 0, dz / Math.max(1, d) * k);
+      this.flashLight.position.set(U.uFlashDir.value.x * 700 + 60, 500, U.uFlashDir.value.z * 700 - 30);
+    }
 
     // --- haze: thicker in rain and storms, a little morning mist over the lowlands
     const f = this.fog;
