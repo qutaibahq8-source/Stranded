@@ -74,6 +74,7 @@ const FOLIAGE_SPEC = /* glsl */`
 #if defined( RE_IndirectSpecular )
   radiance *= 0.15;
 #endif
+  irradiance *= 1.3;   // skylight filtering through from the other face
 `;
 
 const FRAG_PARS = /* glsl */`
@@ -137,6 +138,8 @@ export function patchVegMaterial(mat, opts = {}) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
         .replace('#include <alphatest_fragment>', ALPHA_MIP)
+        // a leaf's wax is thin and rough: without this, blades edge-on to the sun flash pure white
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90 = 0.18; material.roughness = max(material.roughness, 0.58);')
         .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN)
         .replace('#include <lights_fragment_maps>', FOLIAGE_SPEC);
     }

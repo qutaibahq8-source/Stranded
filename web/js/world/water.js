@@ -368,8 +368,9 @@ export class WaterSystem {
           vec3 p = uOrigin + dir * (1.0 - exp(-t * 2.5)) * 7.0 + vec3(0.0, t * t * 6.0 + t * 1.5, 0.0);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
+          vec4 nearer = projectionMatrix * vec4(mv.xy, min(mv.z + 5.5, -0.6), 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;   // no hard line where a puff meets the rock
           gl_PointSize = (2.5 + t * 7.0) * uPx / max(-mv.z, 0.5);
-          vA = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.45, 1.0, t)) * 0.16;
+          vA = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.45, 1.0, t)) * 0.1;
         }`,
       fragmentShader: `uniform vec3 uSunE; uniform vec3 uSkyE; uniform vec3 uSunDir; varying float vA;
         void main(){

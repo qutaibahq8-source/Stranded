@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../util/noise.js';
-import { GRID, getGrid, heightAt } from './heightfield.js';
+import { GRID, getGrid, heightAt, regionAt } from './heightfield.js';
 
 // ------------------------------------------------------------------ geometry (metres, lying on y = 0)
 class Geo {
@@ -152,7 +152,7 @@ const KINDS = [
   { id: 'spiral', n: 420, area: 13, size: [0.04, 0.1], cover: (g) => sand(g) * (0.24 + 0.7 * g.wrack), pal: [[0.86, 0.72, 0.55], [0.72, 0.5, 0.36], [0.9, 0.86, 0.78]], sink: 0.06, round: 1, rough: 0.38 },
   { id: 'scallop', n: 460, area: 13, size: [0.045, 0.105], cover: (g) => sand(g) * (0.24 + 0.7 * g.wrack), pal: [[0.92, 0.7, 0.56], [0.94, 0.88, 0.8], [0.78, 0.46, 0.4]], sink: 0.02, round: 1, rough: 0.42 },
   { id: 'coral', n: 620, area: 15, size: [0.04, 0.13], cover: (g) => sand(g) * (0.3 + 0.6 * g.wrack + g.coral * 0.6), pal: [[0.86, 0.83, 0.76], [0.8, 0.74, 0.66], [0.9, 0.78, 0.7]], sink: 0.05, round: 1, rough: 0.85 },
-  { id: 'weed', n: 1500, area: 24, size: [0.35, 1.05], cover: (g) => ss(0.25, 0.6, g.h) * (1 - ss(1.9, 2.6, g.h)) * (g.wrack * 0.95 + 0.05), pal: [[0.17, 0.12, 0.045], [0.1, 0.105, 0.035], [0.25, 0.145, 0.06]], lift: 0.006, rough: 0.78, flat: 1 },
+  { id: 'weed', n: 1500, area: 24, size: [0.35, 1.05], cover: (g) => ss(0.25, 0.6, g.h) * (1 - ss(1.9, 2.6, g.h)) * (g.wrack * 0.95 + 0.05) * (1 - g.mud), pal: [[0.17, 0.12, 0.045], [0.1, 0.105, 0.035], [0.25, 0.145, 0.06]], lift: 0.006, rough: 0.78, flat: 1 },
   { id: 'pebble', n: 3000, area: 15, size: [0.012, 0.06], big: 0.13, cover: (g) => ss(-1.6, -0.8, g.h) * (0.12 + 0.16 * g.wrack * (1 - g.land) + 0.3 * g.land * (1 - g.grass) + 0.55 * Math.max(g.dirt, g.scoria) + 0.12 * g.jungle), pal: [[0.36, 0.33, 0.3], [0.52, 0.47, 0.4], [0.24, 0.22, 0.21]], scoria: [0.2, 0.1, 0.075], sink: 0.12, round: 1, rough: 0.8 },
   { id: 'leaf', n: 7500, area: 15, size: [0.07, 0.17], cover: (g) => g.land * (0.8 * g.jungle + 0.22 * g.grass) * (0.35 + 0.65 * g.patchy), pal: [[0.4, 0.22, 0.075], [0.52, 0.36, 0.1], [0.2, 0.115, 0.06], [0.2, 0.26, 0.06]], lift: 0.004, rough: 0.7 },
   { id: 'twig', n: 1100, area: 18, size: [0.16, 0.6], cover: (g) => g.land * (0.6 * g.jungle + 0.2 * g.grass) + (1 - g.land) * ss(0.4, 1, g.h) * (0.05 + 0.3 * g.wrack), pal: [[0.26, 0.18, 0.12], [0.36, 0.29, 0.21], [0.17, 0.12, 0.085]], lift: 0.002, round: 1, rough: 0.9 },
@@ -166,7 +166,7 @@ export class GroundCover {
     this.grid = getGrid();
     this.ctrl = terrain.ctrlTexture.image.data; this.mask = terrain.grassTexture.image.data; this.maskN = terrain.grassTexture.image.width;
     this.u = { uCenter: { value: new THREE.Vector2() } };
-    this.g = { h: 0, nx: 0, ny: 1, nz: 0, land: 0, wrack: 0, dirt: 0, jungle: 0, scoria: 0, coral: 0, grass: 0, patchy: 0 };
+    this.g = { h: 0, nx: 0, ny: 1, nz: 0, land: 0, wrack: 0, dirt: 0, jungle: 0, scoria: 0, coral: 0, grass: 0, patchy: 0, mud: 0 };
     this.group = new THREE.Group(); this.group.name = 'groundcover'; scene.add(this.group);
     this.kinds = KINDS.map((k, i) => this.make(k, i));
     this.on = true; this.at = null;
@@ -201,9 +201,12 @@ export class GroundCover {
           vec3 objectNormal = B * normal;`)
         .replace('#include <begin_vertex>', `
           vec3 transformed = B * (position * sz) + aPos.xyz;
-          ${k.round ? 'vColor *= mix(vec3(0.72, 0.5, 0.33), vec3(1.0), smoothstep(-0.25, 0.8, objectNormal.y));   // the sides face sand, not blue sky' : ''}`);
+          ${k.round ? 'vColor *= mix(vec3(0.72, 0.5, 0.33), vec3(1.0), smoothstep(-0.25, 0.8, objectNormal.y));   // the sides face sand, not blue sky' : ''}
+          ${k.flat ? 'vColor = mix(vColor, vec3(0.36, 0.28, 0.18), 0.8 * smoothstep(4.0, 15.0, length(aPos.xz - uCenter)));   // far strands are thinner than a pixel: sink them into the sand instead of dotting it black' : ''}`);
+      // lying flat, both faces are lit from the sky
+      if (k.flat) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
     };
-    mat.customProgramCacheKey = () => 'groundcover' + (k.blossom ? '-blossom' : '') + (k.round ? '-round' : '');
+    mat.customProgramCacheKey = () => 'groundcover' + (k.blossom ? '-blossom' : '') + (k.round ? '-round' : '') + (k.flat ? '-flat' : '');
     o.mesh = new THREE.Mesh(geo, mat);
     o.mesh.name = 'groundcover:' + k.id; o.mesh.frustumCulled = false; o.mesh.receiveShadow = true; o.mesh.matrixAutoUpdate = false;
     this.group.add(o.mesh);
@@ -230,6 +233,7 @@ export class GroundCover {
     g.land = ss(2.6, 4.6, g.h);
     const line = 1.25 + 0.3 * Math.sin(x * 0.13 + 1) * Math.cos(z * 0.11) + 0.12 * Math.sin(x * 0.61 + z * 0.47), w = (g.h - line) / 0.26;
     g.wrack = Math.exp(-w * w);
+    g.mud = x < 0 && z > 0 ? regionAt(x, z).mangroves : 0;
     g.patchy = 0.5 + 0.28 * Math.sin(x * 0.37 + 2 * Math.sin(z * 0.21)) + 0.28 * Math.sin(z * 0.43 + 1.7 * Math.sin(x * 0.19));
     return g;
   }

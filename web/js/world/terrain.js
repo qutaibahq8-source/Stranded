@@ -1,6 +1,6 @@
 // Terrain mesh: chunked LOD heightfield with biome vertex colors, detail noise and lagoon caustics.
 import * as THREE from 'three';
-import { GRID, buildGrid, getGrid, biomeAt, ctrlAt, heightAt, POOL, isFreshWater, reefRadius, regionAt } from './heightfield.js';
+import { GRID, buildGrid, getGrid, biomeAt, ctrlAt, wornAt, heightAt, POOL, isFreshWater, reefRadius, regionAt } from './heightfield.js';
 import { fetchBitmap } from '../assets.js';
 import { makeNoiseTexture } from '../util/textures.js';
 
@@ -418,6 +418,7 @@ export class Terrain {
       const sl = Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
       let w = smooth(3.6, 6, h) * (1 - smooth(95, 125, h)) * (1 - smooth(0.45, 0.8, sl));
       if (Math.hypot(x - POOL.x, z - POOL.z) < POOL.r + 2) w = 0;
+      if (w > 0) w *= 1 - wornAt(x, z);
       data[j * S + i] = Math.round(w * 255);
     }
     const tex = new THREE.DataTexture(data, S, S, THREE.RedFormat, THREE.UnsignedByteType);

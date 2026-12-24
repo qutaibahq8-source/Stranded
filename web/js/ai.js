@@ -1,5 +1,6 @@
 // Smugglers (Red Tide), wild boars and coconut crabs.
 import * as THREE from 'three';
+import { makeCreature } from './creatures.js';
 import { cloneAssetUnique, cloneAsset } from './assets.js';
 import { heightAt, waterLevelAt } from './world/heightfield.js';
 import { DIFFICULTIES } from './data.js';
@@ -415,8 +416,8 @@ class Animal extends Agent {
     this.health = this.maxHealth = kind === 'boar' ? 70 : 14;
     this.aggressive = kind === 'boar' && rnd() < 0.3;
     this.state = 'wander'; this.target = pos.clone(); this.wait = rnd() * 4; this.hitCool = 0;
-    const model = cloneAsset(kind) || this.procModel(kind);
-    this.model = model; this.root.add(model);
+    const model = makeCreature(kind) || cloneAsset(kind) || this.procModel(kind);
+    this.model = model; this.root.add(model); this.root.rotation.order = 'YXZ';
     this.legs = {};
     model.traverse((o) => { if (/^leg_/.test(o.name)) this.legs[o.name] = o; if (o.isMesh) o.castShadow = true; });
     this.home = pos.clone();
@@ -486,12 +487,14 @@ class Animal extends Agent {
     }
     if (speed > 0) this.moveToward(tx, tz, speed, dt);
     else { this.speed = damp(this.speed, 0, 6, dt); }
-    this.root.visible = dP < 260;
+    this.root.visible = dP < (this.kind === 'crab' ? 60 : 220);
     this.root.position.copy(this.pos);
     this.root.rotation.set(0, this.yaw, 0);
+    if (this.root.visible && this.kind === 'boar') this.root.rotation.x = -Math.atan2(this.G.collision.groundAt(this.pos.x + Math.sin(this.yaw) * 0.5, this.pos.z + Math.cos(this.yaw) * 0.5, this.pos.y + 0.8) - this.G.collision.groundAt(this.pos.x - Math.sin(this.yaw) * 0.5, this.pos.z - Math.cos(this.yaw) * 0.5, this.pos.y + 0.8), 1);
     const ph = this.animT * (4 + this.speed * 3), a = Math.min(1, this.speed / 2) * 0.7;
-    if (this.legs.leg_fl) { this.legs.leg_fl.rotation.x = Math.sin(ph) * a; this.legs.leg_br.rotation.x = Math.sin(ph) * a; this.legs.leg_fr.rotation.x = -Math.sin(ph) * a; this.legs.leg_bl.rotation.x = -Math.sin(ph) * a; }
-    if (this.kind === 'crab') this.model.position.y = Math.abs(Math.sin(ph * 2)) * 0.02;
+    if (this.model.userData.gait) this.model.userData.gait(ph, this.kind === 'crab' ? Math.min(1, this.speed / 0.6) : a, this.animT);
+    else if (this.legs.leg_fl) { this.legs.leg_fl.rotation.x = Math.sin(ph) * a; this.legs.leg_br.rotation.x = Math.sin(ph) * a; this.legs.leg_fr.rotation.x = -Math.sin(ph) * a; this.legs.leg_bl.rotation.x = -Math.sin(ph) * a; }
+    if (this.kind === 'crab' && !this.model.userData.gait) this.model.position.y = Math.abs(Math.sin(ph * 2)) * 0.02;
     if (this.kind === 'boar' && rnd() < dt * 0.05 && dP < 40) G.audio.play('boar_grunt', { position: this.pos, volume: 0.6 });
   }
 }

@@ -110,6 +110,12 @@ export class Vegetation {
         if (D < 1 && rand() > 0.55 + D * 0.45) continue;
         this.addInstance('palm', p.x, p.h - 0.15, p.z, p.rot, p.s * 1.02, Math.cos(p.leanDir) * p.lean, Math.sin(p.leanDir) * p.lean, rand, iRow[p.s > 0.97 ? 0 : 1]);
       }
+      // Smugglers' Cove: palms left standing among the shacks and along the top of the beach
+      const cr = mulberry32(4711);
+      for (const [x, z, k] of [[424, 36, 1], [433, 29.5, 0], [449, 31, 1], [463, 33.5, 2], [418.5, 48, 0], [416.5, 74, 1], [423, 84.5, 0], [442, 93, 1], [452, 92.5, 0], [471, 88, 2], [476.5, 84, 2], [441, 55, 1], [456.5, 78, 1], [471, 53.5, 2], [434.5, 60.5, 0]]) {
+        const h = heightAt(x, z), lean = k === 2 && iLean >= 0;
+        this.addInstance('palm', x, h - 0.15, z, lean ? 1.5 + (cr() - 0.5) * 0.7 : cr() * 6.28, 0.78 + cr() * 0.3, lean ? 0 : (cr() - 0.5) * 0.16, lean ? 0 : (cr() - 0.5) * 0.16, rand, lean ? iLean : k ? Math.max(iMed, 0) : Math.max(iTall, 0));
+      }
       // Motu Iti: a dozen wind-bent palms on the islet, clear of the airmen's camp, leaning off the trades
       const mr = mulberry32(905), RM = Math.max(MOTU.rx, MOTU.rz);
       for (let k = 0, n = 0; k < 600 && n < 14; k++) {

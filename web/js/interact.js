@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './data.js';
 import { cloneAsset } from './assets.js';
+import { makePickup, makeNotePage, makeFire } from './world/pickups.js';
 import { heightAt } from './world/heightfield.js';
 import { makeSoftSprite } from './util/textures.js';
 import { makeWeapon, WEAPON_MODELS } from './characters.js';
@@ -26,6 +27,8 @@ function pickupMesh(G, id) {
       return g;
     }
   }
+  const real = makePickup(id);
+  if (real) return real;
   const assetFor = { fuel_can: 'jerrycan', rifle: 'rifle', pistol: 'pistol', hatchet: 'hatchet', spear: 'spear', bow: 'bow', torch: 'torch', toolbox: null };
   const a = assetFor[id] ? cloneAsset(assetFor[id]) : null;
   if (a) return a;
@@ -108,7 +111,7 @@ export class Interact {
 
   addCrate(pos, rotY, items, opts = {}) {
     const G = this.G;
-    const mesh = cloneAsset(opts.model || 'crate') || (() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.85 })); m.position.y = 0.35; const g = new THREE.Group(); g.add(m); return g; })();
+    const mesh = this.crateMesh(opts.model, pos) || cloneAsset(opts.model || 'crate') || (() => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.85 })); m.position.y = 0.35; const g = new THREE.Group(); g.add(m); return g; })();
     mesh.position.copy(pos); mesh.rotation.y = rotY;
     G.scene.add(mesh);
     G.collision.addMesh(mesh);
@@ -129,10 +132,22 @@ export class Interact {
     return this.register(it);
   }
 
+  // One of four scanned military / shipping crates, picked by where it stands so it is the same every session.
+  crateMesh(model, pos) {
+    if (model) return null;
+    const k = Math.abs(Math.round(pos.x * 7.3 + pos.z * 3.1)) % 4;
+    const [name, s, turn] = [['cc0/wooden_military_crate', 1.12, 0], ['cc0/wooden_crate_02', 1.12, Math.PI / 2], ['cc0/old_military_crate', 1.35, 0], ['cc0/wooden_crate_01', 1.35, 0]][k];
+    const m = cloneAsset(name); if (!m) return null;
+    m.scale.setScalar(s); m.rotation.y = turn;
+    const g = new THREE.Group(); g.add(m);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+
   addNote(pos, title, text, speaker = null) {
     const G = this.G;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.28), new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.9, side: THREE.DoubleSide }));
-    mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = Math.random();
+    const mesh = makeNotePage(title);
+    mesh.rotation.y = Math.random();
     mesh.position.copy(pos).y += 0.01;
     G.scene.add(mesh);
     const it = {
@@ -144,6 +159,8 @@ export class Interact {
   }
 
   makeCampfireMesh(ghost = false) {
+    const real = ghost ? null : makeFire();
+    if (real) return real;
     const g = new THREE.Group();
     const stone = new THREE.MeshStandardMaterial({ color: 0x5e5a55, roughness: 0.95 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.9 });

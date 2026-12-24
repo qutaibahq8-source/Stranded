@@ -152,7 +152,7 @@ See `ARCHITECTURE.md` for the module map and conventions.
 
 ## Credits
 
-- **Poly Haven** (polyhaven.com, CC0): rocks, cliffs, props, palm and tree bark, rifle, pistol, hatchet and machete. Details are in `web/assets/cc0/CREDITS.md`, `web/assets/veg/CREDITS.md` and `web/assets/weapons/CREDITS.md`.
+- **Poly Haven** (polyhaven.com, CC0): rocks, cliffs, props, palm and tree bark, rifle, pistol, hatchet and machete. Also the planks, tin, rust, concrete and canvas surfaces. Details are in `web/assets/cc0/CREDITS.md`, `web/assets/veg/CREDITS.md`, `web/assets/weapons/CREDITS.md` and `web/assets/surf/CREDITS.md`.
 - **MakeHuman community** (CC0), assembled with VRM Avatar Maker (MIT): the smugglers' bodies, clothing and hair.
 - **Quaternius**, Universal Animation Library (CC0): idle, aim, shoot, reload, hit and death animations.
 - **Kokoro-82M** (hexgrad, Apache-2.0): the synthetic voices, run locally. Details are in `web/assets/voice/CREDITS.md`.

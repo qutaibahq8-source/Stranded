@@ -7,6 +7,9 @@ import { heightAt, slopeAt, inPool, POOL, FALLS, LAVA, coastRadius } from './hei
 import { POIS, SMUGGLER_GANG } from '../data.js';
 import { mulberry32 } from '../util/noise.js';
 import { Outposts } from './outposts.js';
+import { Sites } from './sites.js';
+import { tent } from './props.js';
+import { bake } from './build.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const poi = (id) => POIS.find((p) => p.id === id);
@@ -83,7 +86,13 @@ const PROC = {
   },
 };
 
+// Better versions of the first-generation props: scanned drums and generator, tents built from canvas (props.js).
+const SCANS = { generator: ['cc0/portable_generator', 1.2] };
+let tents = 0, drums = 0;
 function mk(name, ...args) {
+  if (name === 'tent') { const g = tent(args[0], 20 + tents++); g.updateMatrixWorld(true); return bake(g); }
+  const sc = name === 'barrel' ? [['cc0/Barrel_01', 1], ['cc0/barrel_03', 0.95], ['cc0/Barrel_02', 1.05]][drums++ % 3] : SCANS[name];
+  if (sc) { const m = cloneAsset(sc[0]); if (m) { m.scale.setScalar(sc[1]); const g = new THREE.Group(); g.add(m); return g; } }
   const a = cloneAsset(name);
   if (a) return a;
   const f = PROC[name];
@@ -177,6 +186,8 @@ export class Structures {
     // the far reaches: copra estate, radio ridge, stilt village, wrecks, the motu
     this.outposts = new Outposts(this);
     this.outposts.build();
+    this.sites = new Sites(this);
+    this.sites.build();
     this.scatterLoot();
     this.wildlife();
     void G;
@@ -190,16 +201,7 @@ export class Structures {
     // wreckage strewn along the beach
     const debris = [[34, 600, 'scrap', 2], [-5, 585, 'scrap', 1], [88, 590, 'scrap', 2], [60, 605, 'scrap', 1], [130, 575, 'scrap', 1]];
     for (const [x, z, id, n] of debris) I.spawnPickup(id, n, V(x, Math.max(heightAt(x, z), -0.4) + 0.03, z));
-    // shredded aluminum panels and a seat cushion washed up
-    const alu = std(0xc9ced2, 0.35, 0.85);
-    for (let i = 0; i < 9; i++) {
-      const x = -30 + this.rand() * 170, z = 572 + this.rand() * 30;
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.4 + this.rand() * 0.9, 0.015, 0.3 + this.rand() * 0.6), alu);
-      p.position.set(x, Math.max(heightAt(x, z), -0.35) + 0.02, z); p.rotation.set(this.rand() * 0.3, this.rand() * 6, this.rand() * 0.3);
-      p.castShadow = true; p.receiveShadow = true; G.scene.add(p);
-    }
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.5), std(0x6b4a33, 0.7));
-    seat.position.set(-12, heightAt(-12, 566) + 0.07, 566); seat.rotation.y = 0.4; seat.castShadow = true; G.scene.add(seat);
+    // torn skin panels, seats, luggage and medical cases: sites.js
     // supplies from the cargo hold
     I.addCrate(V(8, heightAt(8, 572), 572), 0.3, [['bottled_water', 2], ['canned_food', 1], ['bandage', 2]], { label: 'Search cargo case' });
     I.addNote(V(-35, heightAt(-35, 548), 548), ...NOTES.beach);
@@ -214,28 +216,7 @@ export class Structures {
     const G = this.G, I = G.interact, p = poi('rudder_site');
     const x = p.x + 2, z = p.z + 3;
     I.spawnPickup('part_rudder', 1, V(x, heightAt(x, z) + 0.05, z), { rotY: 1.1 });
-    // snapped branches and torn wing fabric hanging from the canopy
-    const bark = std(0x4f3b27, 0.95);
-    for (let i = 0; i < 10; i++) {
-      const a = this.rand() * 6.28, r = 2 + this.rand() * 9;
-      const bx = p.x + Math.cos(a) * r, bz = p.z + Math.sin(a) * r;
-      const len = 1.5 + this.rand() * 3;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, len, 6), bark);
-      b.position.set(bx, heightAt(bx, bz) + 0.12, bz); b.rotation.set(Math.PI / 2 + (this.rand() - 0.5) * 0.4, this.rand() * 6, 0);
-      b.castShadow = true; b.receiveShadow = true; G.scene.add(b);
-    }
-    // torn wing fabric draped over the undergrowth
-    const fabric = new THREE.MeshStandardMaterial({ color: 0xd9d3c4, roughness: 0.9, side: THREE.DoubleSide });
-    for (let i = 0; i < 5; i++) {
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(0.7 + this.rand() * 0.8, 0.9 + this.rand() * 1.1, 4, 5), fabric);
-      const pos = f.geometry.attributes.position;
-      for (let k = 0; k < pos.count; k++) pos.setZ(k, Math.sin(pos.getY(k) * 3.1 + i) * 0.09 + Math.cos(pos.getX(k) * 4 + i) * 0.05);
-      f.geometry.computeVertexNormals();
-      const a = this.rand() * 6.28, r = 2 + this.rand() * 8;
-      const fx = p.x + Math.cos(a) * r, fz = p.z + Math.sin(a) * r;
-      f.position.set(fx, heightAt(fx, fz) + 0.12, fz); f.rotation.set(-Math.PI / 2 + (this.rand() - 0.5) * 0.5, 0, this.rand() * 6.28);
-      f.castShadow = true; f.receiveShadow = true; G.scene.add(f);
-    }
+    // snapped trunk, branches, skin panels and fabric: sites.js
     I.spawnPickup('scrap', 2, V(p.x - 6, heightAt(p.x - 6, p.z + 4) + 0.03, p.z + 4));
     I.addNote(V(p.x - 3, heightAt(p.x - 3, p.z - 2), p.z - 2), ...NOTES.rudder);
   }
@@ -246,6 +227,7 @@ export class Structures {
     // a tarp camp on dry ground beside the plunge pool, west of the falls
     const s = this.findFlat(POOL.x - POOL.r - 9, POOL.z - 4, 0, 18, { maxSlope: 0.14, minH: 4 });
     const rot = Math.PI / 2; // tent mouths face the pool
+    this.fallsSpot = { x: s.x, z: s.z, rot };
     this.campCenters.push({ x: s.x, z: s.z, r: 30 });
     this.prop('tent', s.x, s.z, rot, { args: [0x56603c] });
     const [cx, cz] = this.local(s.x, s.z, rot, 0, 3.2);
@@ -350,42 +332,38 @@ export class Structures {
     this.smuggler(lx - 6, lz + 8, { camp: 'lighthouse', weapon: 'pistol', patrolRadius: 12 });
   }
 
-  // Sulfur around a fumarole: a few overlapping crusts with ragged edges, draped over the ground,
-  // bright yellow at the vent fading to pale and ochre further out.
+  // Sulfur round a fumarole: a lumpy crust draped over the ground, needle-yellow at the throat, bleached and ochre
+  // further out, breaking up into flecks at the rim (alpha per vertex, noise per pixel).
   sulfurCrust(x, z, seed) {
     const G = this.G;
-    this.sulfurMats ||= [0xd9c13a, 0xe6d987, 0xa88f2c].map((c, i) => {
-      const m = std(c, 0.92 - i * 0.05);
-      m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+    this.sulfurMat ||= (() => {
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSul;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSul = position;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vSul; float sh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }`)
+          .replace('#include <color_fragment>', `#include <color_fragment>
+          { float a = sn(vSul.xz * 3.1), b = sn(vSul.xz * 9.0 + 4.0), c = sn(vSul.xz * 34.0), d = sn(vSul.xz * 110.0);
+            float k = a * 0.4 + b * 0.32 + c * 0.2 + d * 0.08; diffuseColor.a = smoothstep(0.0, 0.16, diffuseColor.a - k * 0.95 + 0.06);
+            diffuseColor.rgb *= 0.55 + 0.55 * c + 0.35 * d; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.47, 0.38), smoothstep(0.55, 0.8, b) * 0.55); }`);
+      };
       return m;
-    });
-    let s = seed * 9301 + 49297;
-    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-    const y0 = heightAt(x, z);
-    for (let k = 0; k < 3; k++) {
-      // largest and lowest first (ochre), the bright yellow centre last and on top
-      const R = [2.2, 1.5, 1.0][k] * (0.75 + rnd() * 0.5);
-      const ox = k === 2 ? 0 : (rnd() - 0.5) * 1.6, oz = k === 2 ? 0 : (rnd() - 0.5) * 1.6;
-      const geo = new THREE.CircleGeometry(R, 18);
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position, ph = rnd() * 6.28, ph2 = rnd() * 6.28;
-      for (let i = 0; i < pos.count; i++) {
-        let px = pos.getX(i), pz = pos.getZ(i);
-        if (i > 0) {   // ragged rim: two low harmonics of the angle
-          const a = Math.atan2(pz, px), f = 0.8 + 0.16 * Math.sin(a * 3 + ph) + 0.1 * Math.sin(a * 7 + ph2);
-          px *= f; pz *= f;
-        }
-        const wx = x + ox + px, wz = z + oz + pz;
-        pos.setXYZ(i, ox + px, heightAt(wx, wz) - y0 + 0.03 + k * 0.01, oz + pz);
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, this.sulfurMats[[2, 1, 0][k]]);
-      mesh.position.set(x, y0, z);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = k;
-      mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
-      G.scene.add(mesh);
+    })();
+    // the flattest ground within reach of the vent; on a steep wall there is none, and the crust would only smear
+    let best = null; for (let i = 0; i < 60; i++) { const a = i * 2.4, r = Math.sqrt(i) * 1.1, sx = x + Math.cos(a) * r, sz = z + Math.sin(a) * r, k = Math.max(slopeAt(sx, sz), slopeAt(sx + 1.6, sz), slopeAt(sx - 1.6, sz), slopeAt(sx, sz + 1.6), slopeAt(sx, sz - 1.6)) + r * 0.004; if (!best || k < best.k) best = { k, sx, sz }; }
+    if (best.k > 0.16) return; x = best.sx; z = best.sz;
+    const rnd = mulberry32(seed * 977 + 13), R = 1.7 + rnd() * 1.3, NR = 11, NA = 30, y0 = heightAt(x, z), pos = [], col = [], idx = [], ph = [rnd() * 6, rnd() * 6, rnd() * 6];
+    const c0 = [0.42, 0.31, 0.04], c1 = [0.36, 0.3, 0.13], c2 = [0.2, 0.12, 0.05];
+    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+      const a = i / NA * 6.2832, t = j / NR, r = R * t * (1 + 0.2 * Math.sin(a * 2 + ph[0]) + 0.12 * Math.sin(a * 5 + ph[1])), px = Math.cos(a) * r, pz = Math.sin(a) * r;
+      const lump = (0.5 + 0.5 * Math.sin(px * 7 + ph[2]) * Math.cos(pz * 6 + ph[0])) * 0.06 * (1 - t) + 0.05 * Math.exp(-(((t - 0.16) / 0.08) ** 2));
+      pos.push(px, heightAt(x + px, z + pz) - y0 + 0.02 + lump, pz);
+      const m = t < 0.4 ? t / 0.4 : (t - 0.4) / 0.6, A = t < 0.4 ? c0 : c1, B = t < 0.4 ? c1 : c2, thr = t < 0.07 ? 0.2 : 1; col.push(...A.map((v, k) => (v + (B[k] - v) * m) * thr), 1.15 * (1 - t ** 1.7));
     }
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, this.sulfurMat); mesh.position.set(x, y0, z); mesh.receiveShadow = true; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; G.scene.add(mesh);
   }
 
   // -------------------------------------------------------------- The Caldera (magneto)
@@ -394,6 +372,7 @@ export class Structures {
     // cache on the western shelf, out of the fumes
     const s = this.findFlat(-24, -72, 0, 14, { maxSlope: 0.12, minH: 200 });
     const rot = 0.9;
+    this.calderaSpot = { x: s.x, z: s.z, rot };
     this.campCenters.push({ x: s.x, z: s.z, r: 30 });
     this.prop('tent', s.x, s.z, rot, { args: [0x4a5232] });
     const [cx, cz] = this.local(s.x, s.z, rot, 2.6, 2.4);
@@ -528,5 +507,6 @@ export class Structures {
       }
     }
     this.outposts?.update(dt, time);
+    this.sites?.update(dt, G.camera.position);
   }
 }

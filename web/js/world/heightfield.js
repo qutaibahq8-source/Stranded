@@ -28,6 +28,25 @@ const PADS = [
   { x: 598, z: -266, r: 24, h: 63.5, f: 22 }, // Radio Ridge: the relay station
 ];
 
+// Ground worn bare by boots: camp yards [x, z, radius] and footpaths [x0, z0, x1, z1, half-width]. No grass, packed dirt.
+const YARDS = [
+  [-316, -293, 9], [-320, -287, 4], [-324, -304, 6],                              // Bunker 7
+  [-29, -408, 9], [-19, -409, 6], [-58, -411, 6.5], [-80, -414, 4], [-42, -409, 5],  // North Strip Depot
+  [269, -427, 6], [263, -423, 4.5],                                                 // Lighthouse Point
+  [590, -267, 7], [600, -264, 6], [636, -274, 4],                                   // Radio Ridge
+  [567, 345, 7], [575, 350, 5], [599, 316, 9], [592, 354, 4],                       // Old Copra Estate
+];
+const PATHS = [
+  [-316, -293, -300, -278, 1.1], [-80, -414, -29, -408, 1.2], [-58, -411, -46, -396, 1], [269, -427, 262, -419, 0.9], [262, -419, 250, -404, 0.9],
+  [600, -264, 636, -274, 1], [590, -267, 582, -252, 1], [567, 345, 599, 320, 1.3], [567, 345, 575, 358, 1.2],
+];
+export function wornAt(x, z) {
+  let w = 0;
+  for (const [cx, cz, r] of YARDS) { const d = Math.hypot(x - cx, z - cz); if (d < r * 1.5) w = Math.max(w, 1 - smoothstep(r * 0.55, r * 1.3, d + N2.noise(x * 0.35, z * 0.35) * r * 0.3)); }
+  for (const [ax, az, bx, bz, hw] of PATHS) { const d = distToSegment(x, z, ax, az, bx, bz); if (d < hw * 3) w = Math.max(w, 1 - smoothstep(hw * 0.7, hw * 2.4, d + N2.noise(x * 0.3, z * 0.3) * 0.6)); }
+  return w;
+}
+
 // New land: peninsulas grown into the gaps between the original places. a = bearing from the island
 // centre (atan2(z, x)), w = angular half-width (rad), amp = metres of new land at the tip.
 export const LOBES = [
@@ -435,7 +454,7 @@ export function biomeAt(x, z, h, slope) {
     r = lerp(r, 0.26, m); g = lerp(g, 0.23, m); b = lerp(b, 0.17, m); rough = lerp(rough, 0.55, m);
   }
   // packed dirt at camps and the airstrip
-  const dirt = dirtAt(x, z);
+  const dirt = Math.max(dirtAt(x, z), wornAt(x, z) * 0.85);
   if (dirt > 0) { r = lerp(r, 0.43, dirt); g = lerp(g, 0.35, dirt); b = lerp(b, 0.25, dirt); }
   return [r, g, b, rough];
 }

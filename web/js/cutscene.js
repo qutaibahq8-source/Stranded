@@ -3,6 +3,7 @@
 // ("beat") is cut to the length of the lines spoken in it (voice.js).
 import * as THREE from 'three';
 import { cloneAsset, cloneAssetUnique } from './assets.js';
+import { dressPlane } from './planeskin.js';
 import { AIRCRAFT_REG, ISLAND_NAME, ISLAND_COORDS, GAME_TITLE, WORLD } from './data.js';
 import { heightAt } from './world/heightfield.js';
 import { navLights } from './world/life.js';
@@ -144,6 +145,7 @@ export class Cutscene {
   makePlane() {
     const G = this.G;
     const plane = cloneAssetUnique('plane') || G.plane.model.clone(true);
+    dressPlane(plane, 0.22);   // before the storm: clean, only lightly used
     const glass = [];
     plane.traverse((o) => {
       o.visible = true;
