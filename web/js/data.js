@@ -4,6 +4,8 @@
 //  Heading/bearing: radians, 0 = north (-Z), increases clockwise (east = +PI/2).
 // =====================================================================
 
+import VOICE_SET from './voice/set.js';
+
 export const GAME_TITLE = 'STRANDED';
 export const ISLAND_NAME = 'Ashfall Island';
 export const ISLAND_COORDS = '17°31′S 150°48′W';
@@ -263,6 +265,11 @@ export const LOADING_TIPS = [
   'Giant trevally hunt the reef pass. Bring bait and patience.',
 ];
 
+// Follows the voice set in use (tools/voice/use.mjs). ElevenLabs' free plan asks for this credit wherever its voices are heard.
+export const VOICE_CREDIT = VOICE_SET === 'elevenlabs'
+  ? { short: 'Voices: elevenlabs.io', long: 'AI voices by elevenlabs.io' }
+  : { short: '', long: 'Kokoro-82M, an open speech model' };
+
 export const CREDITS = [
   ['A game made with', 'Three.js · Blender · Web Audio'],
   ['Design, code & world', 'Claude Code'],
@@ -270,6 +277,6 @@ export const CREDITS = [
   ['Scanned rocks, props & weapons', 'Poly Haven (CC0)'],
   ['Characters & animation', 'MakeHuman community · Quaternius · three.js examples'],
   ['Sound & music', 'Synthesized in real time with Web Audio'],
-  ['Voices', 'Kokoro-82M, an open speech model'],
+  ['Voices', VOICE_CREDIT.long],
   ['Special thanks', 'Everyone who ever crash-landed and kept going'],
 ];

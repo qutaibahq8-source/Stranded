@@ -5,7 +5,7 @@
 import css from './ui.css';
 import { icon, itemIcon, itemCategory, CATEGORY_LABEL, PATHS } from './icons.js';
 import { DESK, DESK_BOOT } from '../desktop.js';
-import { renderRatios, resolutionLabel } from '../data.js';
+import { renderRatios, resolutionLabel, VOICE_CREDIT } from '../data.js';
 
 const VERSION = 'v1.0.0';
 const BUILD = 'BUILD 2026.12';
@@ -322,7 +322,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   </div>
   <div class="ttl-foot">
     <div class="strip"><span>Flight <b>${esc(REG)}</b></span><span>Last contact <b>23:47</b></span><span>Squawk <b>7700</b></span><span>121.5 MHz</span></div>
-    <div class="ttl-hint">${dual('<span>↑↓ Select</span><span>Enter Confirm</span>', `<span>${gpCaps('UP')} Select</span><span>${gpCaps('A')} Confirm</span>`)}<span>${VERSION} · ${BUILD}</span></div>
+    <div class="ttl-hint">${dual('<span>↑↓ Select</span><span>Enter Confirm</span>', `<span>${gpCaps('UP')} Select</span><span>${gpCaps('A')} Confirm</span>`)}<span>${VERSION} · ${BUILD}</span>${VOICE_CREDIT.short ? `<span>${esc(VOICE_CREDIT.short)}</span>` : ''}</div>
   </div>
 </section>
 

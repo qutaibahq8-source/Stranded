@@ -119,7 +119,7 @@ npm run build
 
 To regenerate the models, install Blender's Python module (Python 3.13, `pip install bpy==5.3.0`) and run `npm run assets`. It writes the GLBs to `web/assets/` and the FBX files to `unreal_export/`. Preview renders are in `blender/renders/`.
 
-To change what is said, edit `web/js/voice/script.json` and run `tools/voice/make_voice.py`. You can also replace any line with your own recording, from an actor or a service such as ElevenLabs: see [tools/voice/takes/README.md](tools/voice/takes/README.md).
+To change what is said, edit `web/js/voice/script.json` and run `tools/voice/make_voice.py`. You can also replace any line with your own recording, from an actor or a service such as ElevenLabs: see [tools/voice/takes/README.md](tools/voice/takes/README.md). Finished sets are kept in `tools/voice/packs/`; `node tools/voice/use.mjs <set>` followed by `npm run build` switches between them.
 
 `node tools/flightsim.mjs` runs a headless check of the flight model.
 

@@ -9,8 +9,11 @@ synthetic voice, so any line can be re-recorded by an actor or another service: 
 run again. The radio, headset and distance effects are added here either way.
 
 Outputs: web/assets/voice/lines.json   {id: base64 mp3}
+         web/js/voice/set.js           which set is in use, for the credits
          web/js/voice/durations.json   {id: seconds}, which the cutscenes use for timing
+         tools/voice/packs/<set>.json  both of the above, so tools/voice/use.mjs can switch between sets
 Options: --only id,id   --shard i/n (voice a part of the script)   --pack (only rebuild the outputs)
+         --set elevenlabs (default: the takes, and Kokoro for any line without one) or --set kokoro (no takes at all)
 """
 import argparse, base64, hashlib, json, re, subprocess, sys
 from pathlib import Path
@@ -118,12 +121,13 @@ class Tts:
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--model'); ap.add_argument('--work', required=True)
     ap.add_argument('--only'); ap.add_argument('--shard', default='0/1'); ap.add_argument('--pack', action='store_true')
+    ap.add_argument('--set', default='elevenlabs', choices=['elevenlabs', 'kokoro'])
     a = ap.parse_args(); work = Path(a.work); work.mkdir(parents=True, exist_ok=True)
     script = json.loads((ROOT / 'web/js/voice/script.json').read_text('utf8')); lines = script['lines']
     code = Path(__file__).read_text('utf8'); fxcode = code[code.index('def band'):code.index('def load_take')]
     si, sn = map(int, a.shard.split('/')); tts = None
     def files(l):
-        take = next((p for e in ('wav', 'flac', 'mp3', 'm4a', 'ogg') if (p := ROOT / f'tools/voice/takes/{l["id"]}.{e}').exists()), None)
+        take = None if a.set == 'kokoro' else next((p for e in ('wav', 'flac', 'mp3', 'm4a', 'ogg') if (p := ROOT / f'tools/voice/takes/{l["id"]}.{e}').exists()), None)
         key = hashlib.sha1(json.dumps([l.get('say') or l['text'], l['fx'], l.get('speed', 1), script['voices'][l['voice']], fxcode, take and take.stat().st_mtime]).encode()).hexdigest()[:10]
         return take, work / f'{l["id"]}.{key}.mp3'
     if not a.pack:
@@ -149,5 +153,8 @@ def main():
         (ROOT / 'web/assets/voice').mkdir(parents=True, exist_ok=True)
         (ROOT / 'web/assets/voice/lines.json').write_text(json.dumps(pack, separators=(',', ':')))
         (ROOT / 'web/js/voice/durations.json').write_text(json.dumps(dur, separators=(',', ':')) + '\n')
+        (ROOT / 'web/js/voice/set.js').write_text(f"export default '{a.set}';\n")
+        (ROOT / 'tools/voice/packs').mkdir(exist_ok=True)
+        (ROOT / f'tools/voice/packs/{a.set}.json').write_text(json.dumps({'durations': dur, 'lines': pack}, separators=(',', ':')))
         print(len(pack), 'lines', f'{sum(dur.values()) / 60:.1f} min', f'{(ROOT / "web/assets/voice/lines.json").stat().st_size / 1048576:.2f} MB')
 main()
