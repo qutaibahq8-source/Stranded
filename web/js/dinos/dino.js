@@ -407,7 +407,7 @@ export class Dino {
     } else {
       _b.copy(t.pos); _b.y += t.sp ? t.hipY * .9 : 1.1;
       if (t.sp) { t.takeDamage(dmg, this.pos, _b.clone(), 'beast', this); if (this.tamed && !t.alive) this.gainXP(t.sp.xp * (1 + .05 * t.level)); }
-      else { t.takeDamage(dmg, this.pos, _b.clone(), 'beast'); if (t.kind === 'smuggler') this.M.provoke(t, this); if (this.tamed && !t.alive) this.gainXP(14); if (!t.alive && this.rider) G.bus.emit('dino:riderKill', { agent: t }); }
+      else { t.takeDamage(dmg, this.pos, _b.clone(), 'beast', this); if (t.kind === 'smuggler') this.M.provoke(t, this); if (this.tamed && !t.alive) this.gainXP(14); if (!t.alive && this.rider) G.bus.emit('dino:riderKill', { agent: t }); }
       if (this.distP < 90) { G.fx.impact(_b, null, 'flesh'); G.audio.play('hit_flesh', { position: _b }); }
       if (!this.tamed && this.sp.diet === 'meat' && t.sp && !t.alive) { this.corpse = t; this.hunger = 1; this.setState('feed', 45); this.target = null; }
     }

@@ -12,6 +12,8 @@
 //   X            interact, or reload       Y            inventory
 //   D-pad up     use held item             D-pad down   holster
 //   D-pad left   map                       Menu         pause   View  map
+//   D-pad right  manage an animal or piece of your base, otherwise follow / stay
+//   Riding: LB changes the view, X gets down.
 //   Flying: left stick fly, RT/LT throttle, LB/RB rudder.
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -159,15 +161,22 @@ export class GamepadInput {
     this.hold('Space', this.down(B.A));
     this.hold('KeyC', this.down(B.B));
     // X: interact with what's in front of you, otherwise reload
-    if (this.edge(B.X)) this.xCode = G.lookTarget ? 'KeyE' : 'KeyR';
+    if (this.edge(B.X)) this.xCode = G.lookTarget || G.player?.mount ? 'KeyE' : 'KeyR';
     if (this.xCode) { this.hold(this.xCode, this.down(B.X)); if (!this.down(B.X)) this.xCode = null; }
     this.hold('Tab', this.down(B.Y));
     this.hold('KeyF', this.down(B.UP));
     this.hold('KeyQ', this.down(B.DOWN));
     this.hold('KeyM', this.down(B.LEFT) || this.down(B.VIEW));
     this.hold('Escape', this.down(B.MENU));
-    if (this.edge(B.RB)) I.mouse.wheel += 1;
-    if (this.edge(B.LB)) I.mouse.wheel -= 1;
+    if (G.player?.mount) { this.hold('KeyV', this.down(B.LB)); }
+    else {
+      this.hold('KeyV', false);
+      if (this.edge(B.RB)) I.mouse.wheel += 1;
+      if (this.edge(B.LB)) I.mouse.wheel -= 1;
+    }
+    // D-pad right: manage what is in front of you, or call tamed animals (again: tell them to stay)
+    if (this.edge(B.RIGHT)) { if (G.survival?.alt) this.rCode = 'KeyG'; else { this.calls = !this.calls; this.rCode = this.calls ? 'KeyJ' : 'KeyU'; } }
+    if (this.rCode) { this.hold(this.rCode, this.down(B.RIGHT)); if (!this.down(B.RIGHT)) this.rCode = null; }
   }
 
   flight(lx, ly) {

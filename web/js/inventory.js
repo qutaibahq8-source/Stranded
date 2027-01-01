@@ -1,4 +1,4 @@
-// Inventory (24 slots, first 6 = hotbar) and crafting.
+// Inventory (36 slots, first 6 = hotbar) and crafting.
 import { ITEMS, RECIPES, INVENTORY_SLOTS } from './data.js';
 
 export class Inventory {
@@ -69,6 +69,16 @@ export class Inventory {
     return taken;
   }
 
+  // moves a stack (or half of it) into another bag, wear and loaded rounds included; returns how many went over
+  give(slot, other, half = false) {
+    const s = this.slots[slot]; if (!s) return 0;
+    const n = half ? Math.ceil(s.count / 2) : s.count; let left = n;
+    if ((ITEMS[s.id]?.stack || 1) > 1) left = other.add(s.id, n);
+    else { const free = other.slots.indexOf(null); if (free >= 0) { other.slots[free] = { ...s, count: 1 }; left = 0; other.changed(); } }
+    const went = n - left; if (went) { s.count -= went; if (s.count <= 0) this.slots[slot] = null; this.changed(); }
+    return went;
+  }
+
   move(from, to) {
     if (from === to || from < 0 || to < 0) return;
     const a = this.slots[from], b = this.slots[to];
@@ -86,15 +96,16 @@ export class Inventory {
     return null;
   }
 
-  // UI model
-  model(nearCampfire, equippedSlot) {
+  // UI model. ctx: { near(station), knows(recipe id), carry }
+  model(ctx, equippedSlot) {
+    const many = (cost) => Math.min(...Object.entries(cost).map(([id, n]) => Math.floor(this.count(id) / n)));
     return {
       slots: this.slots.map((s) => (s ? { id: s.id, count: s.count, durability: this.durabilityRatio(s) } : null)),
       recipes: RECIPES.map((r) => {
-        const stationOk = !r.station || (r.station === 'campfire' && nearCampfire);
-        return { id: r.id, outId: r.out.id, outCount: r.out.count, cost: r.cost, canCraft: this.has(r.cost) && stationOk, station: r.station, stationOk };
+        const stationOk = !r.station || ctx.near(r.station), n = many(r.cost);
+        return { id: r.id, outId: r.out.id, outCount: r.out.count, cost: r.cost, canCraft: n > 0 && stationOk, many: n, known: ctx.knows(r.id), group: r.group, station: r.station, stationOk };
       }),
-      equippedSlot,
+      equippedSlot, kg: this.weight, carry: ctx.carry,
     };
   }
 

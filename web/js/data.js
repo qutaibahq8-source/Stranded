@@ -138,8 +138,8 @@ export const ITEMS = {
   fuel_can:       { name: 'Avgas Can', weight: 15,      icon: 'fuel_can',       stack: 3, part: true, desc: '20 liters of 100LL aviation fuel.' },
 };
 
-// Hotbar = first 6 inventory slots. Inventory has 24 slots total.
-export const INVENTORY_SLOTS = 24;
+// Hotbar = first 6 inventory slots. Inventory has 36 slots total.
+export const INVENTORY_SLOTS = 36;
 export const HOTBAR_SLOTS = 6;
 
 // ---------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { FPArms, makeWeapon } from './characters.js';
 import { heightAt, waterLevelAt } from './world/heightfield.js';
 import { damp, clamp, smoothstep } from './util/noise.js';
 import { makeFishMesh } from './world/fish.js';
+import { makeTool, makeGoods, makeArrow } from './world/craftgoods.js';
 
 const STATS = {
   fists:   { melee: true, dmg: 9,  range: 2.1, rate: 0.45, nodeDmg: 1, yieldMul: 0.5, stamina: 4 },
@@ -16,7 +17,20 @@ const STATS = {
   rifle:   { gun: true, dmg: 72, rate: 0.95, spread: 0.02, adsSpread: 0.0025, recoil: 0.055, auto: false, reload: 2.6, range: 260, sound: 'gunshot_rifle', noise: 150, zoom: 0.72, boltAction: true, magCap: 5 },
   bow:     { bow: true, dmg: 64, draw: 0.85, zoom: 0.85 },
   rod:     { rod: true },   // fishing.js drives the rod
+  club:         { melee: true, dmg: 15, range: 2.5, rate: 0.72, nodeDmg: 0.5, yieldMul: 0.3, stamina: 7, kind: 'club' },   // knocks animals out
+  pickaxe:      { melee: true, dmg: 20, range: 2.5, rate: 0.78, nodeDmg: 3, yieldMul: 1.0, stamina: 7 },
+  iron_pickaxe: { melee: true, dmg: 30, range: 2.6, rate: 0.72, nodeDmg: 5, yieldMul: 1.0, stamina: 7 },
+  iron_axe:     { melee: true, dmg: 44, range: 2.6, rate: 0.66, nodeDmg: 5.5, yieldMul: 1.0, stamina: 7 },
 };
+
+// what one blow brings, by tool: [least, most]
+const YIELD = {
+  wood:  { hatchet: [2, 3], iron_axe: [4, 6], pickaxe: [1, 1], iron_pickaxe: [1, 2], other: [0, 1] },
+  stone: { hatchet: [1, 2], iron_axe: [1, 2], pickaxe: [2, 4], iron_pickaxe: [4, 6], other: [0, 0.7] },
+  ore:   { pickaxe: [1, 2], iron_pickaxe: [2, 4] },
+};
+const yieldOf = (what, id) => { const r = YIELD[what][id] || YIELD[what].other; return r ? Math.floor(r[0] + Math.random() * (r[1] - r[0] + 0.999)) : 0; };
+const WOODCUT = new Set(['hatchet', 'iron_axe']), DIGGER = new Set(['pickaxe', 'iron_pickaxe']);
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _P = new THREE.Vector3(), _Q = new THREE.Quaternion(), _k = new THREE.Vector3(), _hp = new THREE.Vector3(), _hq = new THREE.Quaternion();
@@ -97,6 +111,7 @@ export class Weapons {
     this.arrows = [];
     this.arrowGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.75, 5); this.arrowGeo.rotateX(Math.PI / 2);
     this.arrowMat = stdMat(0x8a6a44);
+    this.arrowKind = 'arrow';
     this.ghost = null;
     this.hitmarker = 0;
     this.progress = null;
@@ -132,6 +147,7 @@ export class Weapons {
       let obj = this.wpn ? this.wpn.obj : assetName ? cloneAsset(assetName) : null;
       if (!obj && def.equip === 'rod' && G.fishing) obj = G.fishing.makeRod();
       if (!obj && def.placeable === 'fish_trap' && G.fishing) { obj = new THREE.Group(); const t = G.fishing.makeTrapMesh(); t.scale.setScalar(0.28); t.rotation.set(0.3, 0.5, 0); t.position.set(0, -0.08, 0); obj.add(t); }
+      if (!obj && !assetName) obj = makeTool(def.build ? 'mallet' : def.equip || '') || (def.build || def.saddle || (!def.equip && !def.placeable) ? makeGoods(def.build ? '' : id) : null);
       if (obj) obj.rotation.y = Math.PI; // models face +Z; the camera looks down -Z
       else { obj = fallbackItem(def.equip || id); obj.rotation.y = Math.PI; }
       obj.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -169,7 +185,7 @@ export class Weapons {
     if (!st) return null;
     const def = ITEMS[st.id];
     if (def.mag) return { mag: st.mag || 0, reserve: this.G.inventory.count(def.ammo) };
-    if (def.equip === 'bow') return { mag: this.drawing > 0 ? 1 : 0, reserve: this.G.inventory.count('arrow') };
+    if (def.equip === 'bow') return { mag: this.drawing > 0 ? 1 : 0, reserve: this.G.inventory.count(this.arrowId()), kind: this.arrowId() === 'tranq_arrow' ? 'tranq' : null };
     return null;
   }
 
@@ -198,6 +214,8 @@ export class Weapons {
       else if (S.rod) { /* the rod is worked by fishing.js */ }
       else if (def?.consumable || def?.uses) { if (input.mouse.leftPressed || input.pressed('KeyF')) this.useConsumable(); }
       else if (def?.placeable) this.updatePlacement(input);
+      else if (def?.build) { const n = G.stats.built || 0; G.building.place(input, this.slot); if ((G.stats.built || 0) > n) { this.anim = 'swing'; this.animT = 0.3; } }
+      else if (def?.saddle) { if (input.mouse.leftPressed) G.ui.notify('Look at your tamed animal and press G to put the saddle on', 'info', 'saddle'); }
       else this.updateMelee(dt, input);
       if (input.pressed('KeyF') && !(def?.consumable || def?.uses)) this.quickUse();
     }
@@ -229,8 +247,10 @@ export class Weapons {
     const ai = G.ai.raycast(eye, dir, S.range + 0.4);
     if (ai) {
       const dmg = S.dmg * (ai.part === 'head' ? 1.6 : 1) * (P.sprinting ? 1.2 : 1);
-      ai.agent.takeDamage(dmg, eye, ai.point, 'melee');
-      G.audio.play('hit_flesh', { position: ai.point });
+      if (ai.dino?.tamed) return;                                            // no hitting friends
+      ai.agent.takeDamage(dmg * P.power, eye, ai.point, S.kind || 'melee');
+      G.dinos?.struck(ai.agent);
+      G.audio.play(S.kind === 'club' ? 'hit_wood' : 'hit_flesh', { position: ai.point, pitch: S.kind === 'club' ? 0.7 : 1 });
       G.fx.impact(ai.point, null, 'flesh');
       this.hitmarker = 0.2;
       this.wear(1);
@@ -238,7 +258,11 @@ export class Weapons {
     }
     // spearfishing: a fish on the line of the thrust, or a splash where it breaks the surface
     if (this.id === 'spear' && G.fishing?.spearStrike(eye, dir, S.range + 0.2)) { if (G.fishing.lastSpear) { this.hitmarker = 0.2; this.wear(1); } return; }
-    const n = G.veg.pick(eye, dir, S.range);
+    // a carcass: cut off hide and meat
+    const body = G.dinos?.raycast(eye, dir, S.range + 0.3, { dead: true, fat: 0.12 });
+    if (body && !body.dino.alive) { G.dinos.carve(body.dino, this.id, body.point.clone()); this.wear(1); G.player.shake = Math.max(G.player.shake, 0.1); return; }
+    const o = G.ore?.pick(eye, dir, S.range + 0.2), n = G.veg.pick(eye, dir, S.range);
+    if (o && (!n || o.distance < n.distance)) { this.mine(o, eye, dir); return; }
     if (n) {
       const node = n.node;
       const point = _t.copy(eye).addScaledVector(dir, n.distance);
@@ -246,16 +270,15 @@ export class Weapons {
       const wood = T === 'palm' || T === 'tree', stone = T === 'rock';
       if (wood || stone) {
         const res = G.veg.harvest(node, S.nodeDmg);
-        const base = wood ? (this.id === 'hatchet' ? 2 + (Math.random() < 0.5 ? 1 : 0) : Math.random() < 0.5 ? 1 : 0) : (this.id === 'hatchet' ? 1 + (Math.random() < 0.6 ? 1 : 0) : Math.random() < 0.35 ? 1 : 0);
-        const got = Math.max(0, Math.round(base * (S.yieldMul >= 1 ? 1 : 1)));
-        if (got) G.giveItem(wood ? 'wood' : 'stone', got);
+        const got = yieldOf(wood ? 'wood' : 'stone', this.id);
+        if (got) { G.giveItem(wood ? 'wood' : 'stone', got); G.bus.emit('harvest', { id: wood ? 'wood' : 'stone', count: got, from: T }); G.floaters?.text(point, `+${got} ${wood ? 'wood' : 'stone'}`, 'good'); }
         if (wood && Math.random() < 0.3) G.giveItem('fiber', 1);
         if (res?.dropCoconut) G.interact.spawnPickup('coconut', 1, new THREE.Vector3(node.x + (Math.random() - 0.5) * 2, heightAt(node.x, node.z) + 0.1, node.z + (Math.random() - 0.5) * 2), { physics: true, fromY: node.y + 10 * node.scale });
         G.audio.play(wood ? 'hit_wood' : 'hit_stone', { position: point });
         G.fx.impact(point, dir.clone().negate(), wood ? 'wood' : 'stone');
         if (res?.depleted) { G.ui.notify(wood ? 'Tree felled' : 'Boulder depleted', 'info'); if (wood) G.audio.play('metal_creak', { position: point, pitch: 0.5, volume: 0.6 }); }
-        if (!got && this.id == null) G.ui.notify(wood ? 'Use a hatchet for more wood' : 'Use a hatchet to break stone', 'info');
-        this.wear(1);
+        if (!got && this.id == null) G.ui.notify(wood ? 'Use a hatchet for more wood' : 'Use a hatchet or a pickaxe to break stone', 'info');
+        this.wear((wood ? WOODCUT : DIGGER).has(this.id) ? 1 : 2);
         G.player.shake = Math.max(G.player.shake, 0.12);
         return;
       }
@@ -267,6 +290,19 @@ export class Weapons {
       G.fx.impact(p, null, p.y < 3 ? 'sand' : 'stone');
       G.audio.play(p.y < 3 ? 'footstep_sand' : 'hit_stone', { position: p, volume: 0.6 });
     }
+  }
+
+  // a blow at an ironstone boulder
+  mine(o, eye, dir) {
+    const G = this.G, p = _t.copy(eye).addScaledVector(dir, o.distance).clone(), dig = DIGGER.has(this.id);
+    G.audio.play('hit_stone', { position: p, pitch: dig ? 1.15 : 0.95 });
+    G.fx.impact(p, dir.clone().negate(), 'stone'); if (dig) G.fx.impact(p, dir.clone().negate(), 'metal');
+    G.player.shake = Math.max(G.player.shake, 0.14); this.wear(dig ? 1 : 2);
+    if (!dig) { if (!(this.oreHint > G.time)) { this.oreHint = G.time + 6; G.ui.notify('Ironstone. You need a pickaxe to get the ore out.', 'info', 'pickaxe'); } return; }
+    const r = G.ore.harvest(o.node, this.stats.nodeDmg), ore = yieldOf('ore', this.id), rock = Math.random() < 0.6 ? 1 : 0;
+    G.giveItem('ore', ore); if (rock) G.giveItem('stone', rock);
+    G.floaters?.text(p, `+${ore} iron ore`, 'good'); G.bus.emit('harvest', { id: 'ore', count: ore, from: 'ore' });
+    if (r.depleted) { G.ui.notify('The boulder is broken up', 'info', 'ore'); G.audio.play('hit_stone', { position: p, pitch: 0.55 }); for (let i = 0; i < 4; i++) G.fx.impact(p.clone().add(_d.set(Math.random() - 0.5, Math.random() * 0.6 - 0.3, Math.random() - 0.5)), null, 'stone'); }
   }
 
   wear(n) {
@@ -332,7 +368,8 @@ export class Weapons {
     G.fx.tracer(muzzle, hit.point);
     if (hit.agent) {
       const mul = hit.part === 'head' ? 2.6 : 1;
-      hit.agent.takeDamage(S.dmg * mul, eye, hit.point, 'bullet');
+      hit.agent.takeDamage(S.dmg * (hit.dino && hit.part === 'head' ? 2 : mul), eye, hit.point, 'bullet');
+      G.dinos?.struck(hit.agent);
       G.fx.impact(hit.point, null, 'flesh');
       this.hitmarker = 0.18;
       G.audio.play('bullet_impact', { position: hit.point, volume: 0.5 });
@@ -352,7 +389,11 @@ export class Weapons {
   // ---------------- bow ----------------
   updateBow(dt, input) {
     const G = this.G, S = this.stats;
-    const arrows = G.inventory.count('arrow');
+    if (input.pressed('KeyR')) {
+      const other = this.arrowId() === 'arrow' ? 'tranq_arrow' : 'arrow';
+      if (G.inventory.count(other)) { this.arrowKind = other; G.audio.play('ui_hover'); G.ui.notify(`${ITEMS[other].name}s ready`, 'info', other); } else G.ui.notify(other === 'tranq_arrow' ? 'You have no tranquilliser arrows' : 'You have no plain arrows', 'info');
+    }
+    const arrows = G.inventory.count(this.arrowId());
     if (input.mouse.left && this.cool <= 0 && arrows > 0) {
       if (this.drawing === 0) G.audio.play('metal_creak', { volume: 0.25, pitch: 2.2 });
       this.drawing = Math.min(1, this.drawing + dt / S.draw);
@@ -363,16 +404,20 @@ export class Weapons {
     } else if (input.mouse.leftPressed && arrows <= 0) { G.ui.notify('No arrows. Craft some.', 'warn'); }
   }
 
+  // the chosen arrow, or the other kind when that one has run out
+  arrowId() { const I = this.G.inventory, o = this.arrowKind === 'arrow' ? 'tranq_arrow' : 'arrow'; return !I.count(this.arrowKind) && I.count(o) ? o : this.arrowKind; }
+
   shootArrow(power) {
     const G = this.G, P = G.player;
-    G.inventory.remove('arrow', 1);
+    const kind = this.arrowId(), tranq = kind === 'tranq_arrow';
+    G.inventory.remove(kind, 1);
     const eye = P.eyePos(new THREE.Vector3());
     const dir = P.forward(new THREE.Vector3());
-    const mesh = new THREE.Mesh(this.arrowGeo, this.arrowMat);
+    const mesh = makeArrow(tranq);
     mesh.position.copy(eye).addScaledVector(dir, 0.6);
     G.scene.add(mesh);
     const speed = 18 + power * 42;
-    this.arrows.push({ mesh, vel: dir.multiplyScalar(speed), life: 30, stuck: false, dmg: this.stats.dmg * (0.35 + power * 0.65) });
+    this.arrows.push({ mesh, vel: dir.multiplyScalar(speed), life: 90, stuck: false, dmg: this.stats.dmg * (0.35 + power * 0.65) * (tranq ? 0.14 : 1), kind: tranq ? 'tranq' : 'arrow' });
     G.audio.play('bow_release');
     G.ai.noise(P.pos, 6, 'arrow');
   }
@@ -383,13 +428,17 @@ export class Weapons {
       const a = this.arrows[i];
       a.life -= dt;
       if (a.life <= 0) { G.scene.remove(a.mesh); this.arrows.splice(i, 1); continue; }
-      if (a.stuck) continue;
+      if (a.stuck) { // pull it out again when walking past
+        if (a.life < 88 && a.mesh.position.distanceToSquared(G.player.pos) < 2.9 && !G.player.mount && G.giveItem(a.id, 1, true) === 0) { G.audio.play('pickup', { volume: 0.4, pitch: 1.3 }); G.scene.remove(a.mesh); this.arrows.splice(i, 1); }
+        continue;
+      }
       a.vel.y -= 9.8 * dt;
       const step = a.vel.length() * dt;
       _d.copy(a.vel).normalize();
       const hitAI = G.ai.raycast(a.mesh.position, _d, step + 0.1);
       if (hitAI) {
-        hitAI.agent.takeDamage(a.dmg * (hitAI.part === 'head' ? 2.2 : 1), G.player.pos, hitAI.point, 'arrow');
+        hitAI.agent.takeDamage(a.dmg * (hitAI.part === 'head' && a.kind === 'arrow' ? 2.2 : 1), G.player.pos, hitAI.point, a.kind);
+        G.dinos?.struck(hitAI.agent);
         G.fx.impact(hitAI.point, null, 'flesh'); G.audio.play('arrow_hit', { position: hitAI.point });
         this.hitmarker = 0.2;
         G.scene.remove(a.mesh); this.arrows.splice(i, 1); continue;
@@ -397,7 +446,7 @@ export class Weapons {
       const wl = waterLevelAt(a.mesh.position.x, a.mesh.position.z);
       if (Math.min(a.mesh.position.y, a.mesh.position.y + a.vel.y * dt) < wl + 0.6 && G.fishing?.arrowHit(a.mesh.position, _d, step + 0.1)) { this.hitmarker = 0.2; G.scene.remove(a.mesh); this.arrows.splice(i, 1); continue; }
       const t = G.collision.raycast(a.mesh.position, _d, step + 0.05, { step: 0.15 });
-      if (t >= 0) { a.mesh.position.addScaledVector(_d, t); a.stuck = true; G.audio.play('arrow_hit', { position: a.mesh.position, volume: 0.6 }); continue; }
+      if (t >= 0) { a.mesh.position.addScaledVector(_d, t); a.stuck = true; a.id = a.kind === 'tranq' ? 'tranq_arrow' : 'arrow'; G.audio.play('arrow_hit', { position: a.mesh.position, volume: 0.6 }); continue; }
       a.mesh.position.addScaledVector(a.vel, dt);
       if (a.mesh.position.y < wl && a.vel.y < 0 && !a.wet) { a.wet = true; G.fx.splash(a.mesh.position, 0.15); a.vel.multiplyScalar(0.2); G.fish?.scare(a.mesh.position, 3.5, 0.9); }
       a.mesh.quaternion.setFromUnitVectors(_t.set(0, 0, 1), _d);
@@ -418,7 +467,7 @@ export class Weapons {
     if (!def.consumable) return;
     const isDrink = st.id === 'bottled_water';
     const isMed = st.id === 'bandage' || st.id === 'medkit';
-    if (isMed && G.player.health >= 100) { G.ui.notify('You are not hurt', 'info'); return; }
+    if (isMed && G.player.health >= G.player.max.health) { G.ui.notify('You are not hurt', 'info'); return; }
     G.player.consume(def.consumable);
     G.audio.play(isMed ? 'bandage' : isDrink || st.id === 'coconut' ? 'drink' : 'eat');
     if (st.id === 'raw_meat') G.ui.notify('That was a bad idea', 'warn');
@@ -469,7 +518,7 @@ export class Weapons {
     this.slideKick = damp(this.slideKick, 0, 26, dt);
     const bob = P.bobPhase, ba = P.bobAmt;
     const def = this.id ? ITEMS[this.id] : null;
-    const kind = def?.equip || (def ? 'item' : 'fists');
+    const kind = def?.equip || (def?.build ? 'mallet' : def ? 'item' : 'fists');
     const real = !!(this.wpn && this.itemObj === this.wpn.obj);
     const rl = this.anim === 'reload' ? this.animT : -1, bolt = this.anim === 'bolt' ? this.animT : -1;
     // working the bolt / reloading pulls the weapon partly out of the shoulder
@@ -497,7 +546,7 @@ export class Weapons {
       case 'bow': px = -0.05; py = -0.12; pz = -0.45; rz = 0.15; lArm = [px, py - 0.02, pz + 0.05, -0.1, 0, 0]; rArm = [0.05, -0.12, -0.2 + this.drawing * 0.15, 0, 0, 0]; showL = true; break;
       case 'spear': px = 0.22; py = -0.18; pz = -0.2; rx = -0.08; rArm = [0.22, -0.22, -0.1, 0, 0, 0]; lArm = [0.12, -0.22, -0.55, 0, 0, 0]; showL = true; break;
       case 'rod': { const R = this.G.fishing?.rodPose() || { rx: 0, oy: 0, oz: 0 }; px = 0.17; py = -0.235 + R.oy; pz = -0.42 + R.oz; rx = 0.6 + R.rx; ry = -0.12; rArm = [px, py - 0.07, pz + 0.12, 0, 0, 0]; lArm = [px - 0.05, py - 0.04, pz - 0.05, 0, 0, 0]; showL = true; break; }
-      case 'hatchet': case 'torch': px = 0.24; py = -0.22; pz = -0.38; rx = 0.55; rz = -0.1; rArm = [0.24, -0.27, -0.33, 0, 0, 0]; break;
+      case 'club': case 'pickaxe': case 'iron_pickaxe': case 'iron_axe': case 'mallet': case 'hatchet': case 'torch': px = 0.24; py = -0.22; pz = -0.38; rx = 0.55; rz = -0.1; rArm = [0.24, -0.27, -0.33, 0, 0, 0]; break;
       case 'fists': showR = showL = !!this.anim; rArm = [0.2, -0.24, -0.36, 0.1, 0, 0]; lArm = [-0.2, -0.26, -0.4, 0.1, 0, 0]; break; // empty hands stay out of view until used
       default: px = 0.16; py = -0.19; pz = -0.36; rArm = [0.16, -0.24, -0.3, 0, 0, 0];
     }
@@ -533,7 +582,7 @@ export class Weapons {
       if (kind === 'fists' && this.anim === 'swing') { this.armR.position.z += -0.2 * Math.sin(this.animT * Math.PI); }
     }
     this.torchLight.position.set(H.position.x, H.position.y + 0.25, H.position.z - 0.2);
-    this.vm.visible = !P.dead && !this.G.cinematic;
+    this.vm.visible = !P.dead && !this.G.cinematic && !P.mount;
   }
 
   // moving parts: rifle bolt (lift + pull), pistol slide blowback / rack and magazine change

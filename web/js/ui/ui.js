@@ -4,6 +4,8 @@
 // =====================================================================
 import css from './ui.css';
 import { icon, itemIcon, itemCategory, CATEGORY_LABEL, PATHS } from './icons.js';
+import { createSurvivalUI, HUD_HTML, PANEL_HTML } from './survival.js';
+import { RECIPE_GROUPS, STATIONS } from '../data.js';
 import { DESK, DESK_BOOT } from '../desktop.js';
 import { renderRatios, resolutionLabel, VOICE_CREDIT } from '../data.js';
 
@@ -247,7 +249,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     ${vit('oxygen', 'oxygen', 'Oxygen')}${vit('health', 'health', 'Health')}${vit('stamina', 'stamina', 'Stamina')}${vit('food', 'food', 'Food')}${vit('water', 'water', 'Water')}
   </div>
   <div class="hud-hotbar">${hotbar}</div>
-  <div class="hud-weapon" hidden><div class="wp-name"></div><div class="wp-ammo"><b></b><span></span></div></div>
+  <div class="hud-weapon" hidden><div class="wp-name"></div><div class="wp-ammo"><b></b><span></span></div></div>${HUD_HTML}
 </div>
 
 <div class="sui-layer sui-flight" hidden>
@@ -282,6 +284,7 @@ export function createUI({ root, bus, settings, data } = {}) {
       </section>
       <section class="inv-right">
         <div class="inv-lbl"><span>Crafting</span><span class="craft-cap"></span></div>
+        <div class="craft-tabs"></div>
         <div class="craft-list"></div>
       </section>
     </div>
@@ -302,6 +305,8 @@ export function createUI({ root, bus, settings, data } = {}) {
   </div>
   <div class="map-hint">${dual('<span>Scroll Zoom</span><span>Drag Pan</span><span><kbd>M</kbd> Close</span>', `<span>${gpCaps('LS')} Pan</span><span>${gpCaps('LT RT')} Zoom</span><span>${gpCaps('B')} Close</span>`)}<span class="mono map-cur"></span></div>
 </div>
+
+${PANEL_HTML}
 
 <section class="sui-screen scr-loading" data-screen="loading" hidden>
   ${wm()}
@@ -640,7 +645,10 @@ export function createUI({ root, bus, settings, data } = {}) {
       case 'end-done': snd('ui_click'); emit('ui:endingDone'); break;
       case 'inv-use': if (invSel >= 0) { snd('ui_click'); emit('ui:useSlot', { slot: invSel }); } break;
       case 'inv-drop': if (invSel >= 0) { snd('ui_click'); emit('ui:dropSlot', { slot: invSel }); } break;
-      case 'craft': { const id = el?.dataset.recipe; if (id) { snd('ui_click'); emit('ui:craft', { recipeId: id }); } break; }
+      case 'craft': { const id = el?.dataset.recipe; if (id) { snd('ui_click'); emit('ui:craft', { recipeId: id, times: +(el.dataset.n || 1) }); } break; }
+      case 'craft-tab': craftGroup = el.dataset.g; snd('ui_click'); craftList.scrollTop = 0; renderCrafting(); break;
+      case 'craft-ready': craftReady = !craftReady; snd('ui_click'); craftList.scrollTop = 0; renderCrafting(); break;
+      case 'open-levels': snd('ui_click'); emit('ui:openLevels', { tab: 'prints' }); break;
       case 'map-center': if (mapModel?.player) { view.cx = mapModel.player.x; view.cz = mapModel.player.z; scheduleMap(); snd('ui_click'); } break;
     }
   }
@@ -734,6 +742,11 @@ export function createUI({ root, bus, settings, data } = {}) {
     }
     if (overlay === 'map') {
       if (k === 'Escape' || code === 'KeyM') { consume(); closeOverlays(true); }
+      return;
+    }
+    if (overlay === 'panel') {
+      if (e.target?.dataset?.x === 'name' && k !== 'Escape') return;
+      if (k === 'Escape' || k === 'Tab' || code === 'KeyG' || (code === 'KeyK' && surv.kind === 'levels')) { consume(); closeOverlays(true); }
       return;
     }
     switch (screen) {
@@ -1001,7 +1014,7 @@ export function createUI({ root, bus, settings, data } = {}) {
   }
 
   const mkPool = new Map();
-  const MK_ICON = { objective: 'objective', plane: 'plane', enemy: 'enemy', poi: 'poi' };
+  const MK_ICON = { objective: 'objective', plane: 'plane', enemy: 'enemy', poi: 'poi', tame: 'paw', bed: 'b_bed' };
   function setMarkers(list, heading) {
     const seen = new Set();
     if (list && cmpW && S.difficulty !== 'hardcore') {
@@ -1041,8 +1054,19 @@ export function createUI({ root, bus, settings, data } = {}) {
   const WEAPON_BY_NAME = {};
   for (const it of Object.values(ITEMS)) if (it.equip) WEAPON_BY_NAME[it.name] = it;
 
+  // levels, animals, chests (survival.js)
+  const surv = createSurvivalUI({ root, emit, snd, ITEMS });
+  function openPanel(kind, model, opts) {
+    if (overlay === 'inventory') { invEl.hidden = true; endDrag(); }
+    if (overlay === 'map') mapEl.hidden = true;
+    overlay = 'panel';
+    root.dataset.overlay = overlay;
+    surv.open(kind, model, opts);
+  }
+
   function updateHUD(s) {
     if (!s) return;
+    surv.hud(s);
     // vitals
     setVital('health', s.health); setVital('stamina', s.stamina); setVital('food', s.food); setVital('water', s.water);
     const uw = !!s.underwater;
@@ -1350,6 +1374,8 @@ export function createUI({ root, bus, settings, data } = {}) {
   // =====================================================================
   //  INVENTORY
   // =====================================================================
+  const craftTabs = $('.craft-tabs');
+  let craftGroup = 'all', craftReady = false;
   const invHot = $('.inv-grid.hot'), invPack = $('.inv-grid.pack'), invDetail = $('.inv-detail'), craftList = $('.craft-list');
   let invModel = null, invSel = -1, hoverSlot = -1;
 
@@ -1385,13 +1411,13 @@ export function createUI({ root, bus, settings, data } = {}) {
   }
   function renderInventory() {
     const slots = invModel.slots || [];
-    const n = Math.max(24, slots.length);
+    const n = Math.max(36, slots.length);
     let hot = '', pack = '';
     for (let i = 0; i < n; i++) (i < 6 ? (hot += slotHTML(slots[i], i)) : (pack += slotHTML(slots[i], i)));
     invHot.innerHTML = hot;
     invPack.innerHTML = pack;
     const used = slots.filter(Boolean).length;
-    $('.inv-cap').textContent = `${used} / ${n} slots`;
+    $('.inv-cap').textContent = `${used} / ${n} slots${invModel.carry ? ` · ${Math.round(invModel.kg)} / ${Math.round(invModel.carry)} kg` : ''}`;
     renderDetail();
     renderCrafting();
   }
@@ -1415,7 +1441,8 @@ export function createUI({ root, bus, settings, data } = {}) {
     let use = null;
     if (c) use = c.water && !c.food && !c.health ? 'Drink' : c.health && !c.food && !c.water ? 'Apply' : 'Eat';
     else if (it.equip) use = invModel.equippedSlot === invSel ? 'Holster' : 'Equip';
-    else if (it.placeable) use = 'Place';
+    else if (it.placeable || it.build) use = 'Place';
+    if (it.weight) chips.push(`<span class="chip">${Math.round(it.weight * sl.count * 10) / 10} KG</span>`);
     const noDrop = it.key || it.part;
     invDetail.className = 'inv-detail';
     invDetail.innerHTML = `
@@ -1431,23 +1458,30 @@ export function createUI({ root, bus, settings, data } = {}) {
   }
   function renderCrafting() {
     const have = countHave();
-    const recipes = invModel.recipes || [];
-    const ok = recipes.filter((r) => r.canCraft).length;
-    $('.craft-cap').textContent = `${ok} available`;
-    craftList.innerHTML = recipes.map((r) => {
+    const all = invModel.recipes || [], known = all.filter((r) => r.known !== false), locked = all.length - known.length;
+    const groups = Object.keys(RECIPE_GROUPS).filter((g) => known.some((r) => r.group === g));
+    if (craftGroup !== 'all' && !groups.includes(craftGroup)) craftGroup = 'all';
+    const tabs = ['all', ...groups].map((g) => `<button class="ct${craftGroup === g ? ' is-on' : ''}" data-act="craft-tab" data-g="${g}">${g === 'all' ? 'All' : esc(RECIPE_GROUPS[g])}</button>`).join('') + `<button class="ct${craftReady ? ' is-on' : ''}" data-act="craft-ready">Ready</button>`;
+    if (craftTabs.innerHTML !== tabs) craftTabs.innerHTML = tabs;
+    $('.craft-cap').textContent = `${known.filter((r) => r.canCraft).length} available`;
+    const top = craftList.scrollTop;
+    craftList.innerHTML = known.filter((r) => (craftGroup === 'all' || r.group === craftGroup) && (!craftReady || r.canCraft)).map((r) => {
       const out = ITEMS[r.outId] || { name: r.outId };
       const cost = Object.entries(r.cost || {}).map(([id, need]) => {
         const h = have[id] || 0;
         const nm = ITEMS[id]?.name || id;
         return `<span class="cc${h >= need ? '' : ' miss'}">${icon(ITEMS[id]?.icon)}${Math.min(h, 999)}/${need} ${esc(nm)}</span>`;
       }).join('');
-      const stn = r.station ? `<div class="cr-stn${r.stationOk ? '' : ' miss'}">${icon('campfire')}${r.stationOk ? 'At a lit campfire' : 'Needs a lit campfire nearby'}</div>` : '';
+      const stn = r.station ? `<div class="cr-stn${r.stationOk ? '' : ' miss'}">${icon(r.station === 'campfire' ? 'campfire' : r.station === 'forge' ? 'b_forge' : 'b_bench')}${r.stationOk ? `At ${STATIONS[r.station]}` : `Needs ${STATIONS[r.station]} nearby`}</div>` : '';
+      const five = r.canCraft && r.many >= 5;
       return `<div class="cr${r.canCraft ? '' : ' is-no'}">
         <div class="cr-ic">${itemIcon(ITEMS, r.outId)}</div>
         <div><div class="cr-name">${esc(out.name)}${r.outCount > 1 ? `<small>×${r.outCount}</small>` : ''}</div><div class="cr-cost">${cost}</div>${stn}</div>
-        <button class="btn small${r.canCraft ? ' primary' : ''}" data-act="craft" data-recipe="${esc(r.id)}"${r.canCraft ? '' : ' disabled'}>Craft</button>
+        <div class="cr-go"><button class="btn small${r.canCraft ? ' primary' : ''}" data-act="craft" data-recipe="${esc(r.id)}"${r.canCraft ? '' : ' disabled'}>Craft</button>${five ? `<button class="btn small" data-act="craft" data-n="5" data-recipe="${esc(r.id)}" title="Craft five">×5</button>` : ''}</div>
       </div>`;
-    }).join('') || '<div style="color:var(--faint)">Nothing to craft yet.</div>';
+    }).join('') || `<div style="color:var(--faint)">${craftReady ? 'Nothing you can make right now.' : 'Nothing to craft yet.'}</div>`;
+    if (locked && !craftReady) craftList.innerHTML += `<button class="craft-more" data-act="open-levels">${icon('star')}<span><b>${locked} more blueprints</b>Learn them with the points you get for every level (K)</span></button>`;
+    craftList.scrollTop = top;
   }
   function moveSlot(from, to) {
     if (from === to || !invModel?.slots) return;
@@ -1626,6 +1660,13 @@ export function createUI({ root, bus, settings, data } = {}) {
       if (cy > 20 && cy < mapH - 20) ctx.fillText(String(i + 1), Math.max(x0, 0) + 12 * k, cy);
     }
 
+    // your own animals and camps
+    for (const p of mapModel.own || []) {
+      const [sx, sy] = w2s(p.x, p.z); ctx.save(); ctx.translate(sx, sy); ctx.scale(k, k); const c = p.icon === 'paw' ? '#b5d69a' : '#ece6d6';
+      ctx.fillStyle = 'rgba(8, 18, 22, 0.85)'; ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.beginPath(); if (p.icon === 'paw') ctx.arc(0, 0, 6, 0, Math.PI * 2); else { ctx.moveTo(-7, 6); ctx.lineTo(0, -8); ctx.lineTo(7, 6); ctx.closePath(); } ctx.fill(); ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, p.icon === 'paw' ? 0 : 1, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '600 12px "Barlow Condensed", "Arial Narrow", sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5, 10, 12, 0.85)'; ctx.strokeText(p.name, 10, 4); ctx.fillText(p.name, 10, 4); ctx.restore();
+    }
+
     // POIs
     const pois = mapModel.pois || [];
     ctx.textBaseline = 'alphabetic';
@@ -1757,6 +1798,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     root.dataset.overlay = '';
     invEl.hidden = true;
     mapEl.hidden = true;
+    surv.close();
     endDrag();
     endMapDrag();
     hoverSlot = -1;
@@ -1980,6 +2022,7 @@ export function createUI({ root, bus, settings, data } = {}) {
     if (confirmResolve) return cfEl;
     if (overlay === 'inventory') return invEl;
     if (overlay === 'map') return mapEl;
+    if (overlay === 'panel') return surv.el;
     if (!screen || screen === 'none') return null;
     return $(`[data-screen="${screen}"]`);
   }
@@ -2071,7 +2114,7 @@ export function createUI({ root, bus, settings, data } = {}) {
       }
       case 'accept':
         if (letterboxed) { sendKey('Escape'); return; }
-        if (cur && cur.classList.contains('sl')) { navSelectSlot(cur); return; }
+        if (cur && cur.classList.contains('sl')) { if (overlay === 'panel') cur.click(); else navSelectSlot(cur); return; }
         if (cur && cur.matches('.diff-card')) { sendKey('Enter'); return; }
         if (cur && cur.tagName === 'BUTTON') { cur.click(); return; }
         if (keyMenus() || screen === 'death') { sendKey('Enter'); return; }
@@ -2111,7 +2154,7 @@ export function createUI({ root, bus, settings, data } = {}) {
 
   return {
     showScreen, setLoading, setHasSave, updateHUD, notify, subtitle, setObjectives, damage, setCatchLog,
-    openInventory, refreshInventory, openMap, closeOverlays: () => closeOverlays(false), isOverlayOpen,
+    openInventory, refreshInventory, openMap, openPanel, refreshPanel: (m) => { if (overlay === 'panel') surv.refresh(m); }, floaters: surv.floaters, get panel() { return overlay === 'panel' ? surv.kind : null; }, setCraftGroup: (g) => { craftGroup = g; }, closeOverlays: () => closeOverlays(false), isOverlayOpen,
     setInputMode, gamepadNav, gamepadMap, mapOpen: () => overlay === 'map',
     get inputMode() { return inputMode; },
     showDeath, showEnding, fade, letterbox, titleCard, flightHUD, setSettings,

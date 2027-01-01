@@ -154,9 +154,17 @@ class Smuggler extends Agent {
 
   eye(out) { return out.set(this.pos.x, this.pos.y + 1.62, this.pos.z); }
 
-  takeDamage(amount, fromPos, point, kind) {
+  takeDamage(amount, fromPos, point, kind, by = null) {
     if (!this.alive) return;
     this.health -= amount;
+    if (kind === 'beast') {
+      // bitten: turn on the animal. Only a ridden one gives its rider away.
+      this.flinch = 0.3; this.G.audio.play('hurt', { position: this.pos, pitch: 0.8, volume: 0.6 }); this.rig?.hit('chest', 1);
+      if (fromPos) this.lastHitFrom = fromPos.clone();
+      if (by) { this.beast = by; this.beastT = 2; if (by.rider) { this.awareness = 1; this.alert(true); } else if (this.state === 'patrol') this.state = 'suspicious'; }
+      if (this.health <= 0) { this.byBeast = !by?.tamed; this.die(kind); }
+      return;
+    }
     this.G.audio.play('hurt', { position: this.pos, pitch: 0.8, volume: 0.6 });
     if (fromPos) { this.lastKnown.copy(this.G.player.pos); this.lastHitFrom = fromPos.clone(); }
     this.awareness = 1; this.alert(true);
@@ -180,7 +188,7 @@ class Smuggler extends Agent {
 
   die() {
     this.alive = false; this.state = 'dead'; this.deathT = 0;
-    this.G.stats.smugglersKilled = (this.G.stats.smugglersKilled || 0) + 1;
+    if (!this.byBeast) this.G.stats.smugglersKilled = (this.G.stats.smugglersKilled || 0) + 1;
     this.G.audio.play('death', { position: this.pos, volume: 0.7 });
     this.G.bus.emit('ai:killed', { agent: this });
     if (this.rig) this.rig.die(this.lastHitFrom || this.G.player.pos, this.G.scene, (x, z, y) => this.G.collision.groundAt(x, z, y));
@@ -251,9 +259,29 @@ class Smuggler extends Agent {
       if (this.state !== 'alert') this.awareness = Math.max(0, this.awareness - dt * 0.12);
     }
 
+    // --- a dangerous animal close by matters more than the castaway
+    this.beastT = (this.beastT ?? rnd()) - dt;
+    if (this.beastT <= 0) {
+      this.beastT = 0.9 + rnd() * 0.4;
+      const b = distP < 300 ? G.dinos?.threat(this) : null;
+      if (b && b !== this.beast) { const e = this.eye(_v); _w.set(b.pos.x, b.pos.y + b.hipY, b.pos.z); const L = e.distanceTo(_w); _w.sub(e).normalize(); if (G.collision.raycast(e, _w, L - 1.5, { step: 0.8 }) < 0) { this.beast = b; this.shotCool = Math.max(this.shotCool, 0.5); this.burst = 0; if (distP < 90) G.audio.play('enemy_alert', { position: this.pos, volume: 0.6 }); } }
+      else if (!b && this.beast && this.pos.distanceTo(this.beast.pos) > 45) this.beast = null;
+    }
+    if (this.beast && (!this.beast.alive || this.beast.ko)) this.beast = null;
+    const beast = this.beast && (this.state !== 'alert' || seen <= 0 || this.beast.rider || this.pos.distanceTo(this.beast.pos) < distP * 0.8) ? this.beast : null;
+
     // --- behaviour
     let tx = this.pos.x, tz = this.pos.z, speed = 0, lookYaw = null;
-    if (this.state === 'patrol') {
+    if (beast) {
+      const bx = beast.pos.x - this.pos.x, bz = beast.pos.z - this.pos.z, bd = Math.hypot(bx, bz) || 1;
+      lookYaw = Math.atan2(bx, bz); this.headYaw = damp(this.headYaw, 0, 6, dt);
+      if (!this.stationary && bd < 14 + beast.bodyR) { const side = this.strafeDir || (this.strafeDir = rnd() < 0.5 ? -1 : 1); tx = this.pos.x - bx / bd * 5 + bz / bd * side * 2; tz = this.pos.z - bz / bd * 5 - bx / bd * side * 2; speed = 3.4; }
+      this.shotCool -= dt;
+      if (this.shotCool <= 0 && !(this.flinch > 0.1) && Math.abs(angleDiff(this.yaw, lookYaw)) < 0.7) {
+        if (this.burst <= 0) this.burst = this.weapon === 'pistol' ? 3 : 1;
+        this.shootBeast(beast, bd); this.burst--; this.shotCool = this.burst > 0 ? 0.3 : this.weapon === 'pistol' ? 0.9 + rnd() * 0.6 : 1.1 + rnd() * 0.6;
+      }
+    } else if (this.state === 'patrol') {
       if (this.stationary) { this.headYaw = Math.sin(this.animT * 0.4) * 0.9; }
       else {
         const w = this.patrol[this.wp];
@@ -302,15 +330,29 @@ class Smuggler extends Agent {
 
     if (speed > 0) this.moveToward(tx, tz, speed, dt);
     else { this.speed = damp(this.speed, 0, 6, dt); this.setGround(); }
-    if (lookYaw != null && (speed === 0 || this.state === 'alert')) this.yaw += angleDiff(this.yaw, lookYaw) * Math.min(1, dt * 5);
+    if (lookYaw != null && (speed === 0 || this.state === 'alert' || beast)) this.yaw += angleDiff(this.yaw, lookYaw) * Math.min(1, dt * 5);
 
-    // aim pitch at the player
-    if (this.state === 'alert') {
+    // aim pitch at the target
+    if (beast) this.aimPitch = damp(this.aimPitch, Math.atan2(beast.pos.y + beast.hipY - this.pos.y - 1.4, Math.max(1, Math.hypot(beast.pos.x - this.pos.x, beast.pos.z - this.pos.z))), 7, dt);
+    else if (this.state === 'alert') {
       const dy = (P.pos.y + 1.2) - (this.pos.y + 1.4);
       this.aimPitch = damp(this.aimPitch, Math.atan2(dy, Math.max(1, distP)), 6, dt);
     } else this.aimPitch = damp(this.aimPitch, -0.35, 3, dt);
     this.flinch = Math.max(0, (this.flinch || 0) - dt);
     this.animate(dt, distP);
+  }
+
+  // a shot at an animal
+  shootBeast(b, dist) {
+    const G = this.G, m = this.rig ? this.rig.muzzleWorld(new THREE.Vector3()) : this.gun.localToWorld(this.muzzleLocal.clone()), at = new THREE.Vector3(b.pos.x, b.pos.y + b.hipY, b.pos.z);
+    this.rig?.fire(); const miss = rnd() > clamp(1.1 - dist / 60, 0.25, 0.9) * (b.flying ? 0.5 : 1);
+    if (miss) at.add(_w.set((rnd() - 0.5) * 3, (rnd() - 0.3) * 2, (rnd() - 0.5) * 3));
+    G.fx.muzzle(m, _v.subVectors(at, m).normalize(), this.weapon !== 'pistol'); G.fx.tracer(m, at);
+    const dp = this.pos.distanceTo(G.player.pos); G.audio.play(dp < 70 ? (this.weapon === 'pistol' ? 'gunshot_pistol' : 'gunshot_rifle') : 'gunshot_far', { position: m, volume: 0.8, distance: 60 });
+    if (miss) return;
+    G.fx.impact(at, null, 'flesh');
+    if (b.rider && rnd() < 0.25) G.player.damage((this.weapon === 'pistol' ? 9 : 16) * (DIFFICULTIES[G.settings.difficulty]?.enemyDamage ?? 1), 'Shot by the Red Tide', this.pos);
+    b.takeDamage(this.weapon === 'pistol' ? 20 : 46, this.pos, at, 'bullet', this);
   }
 
   shoot(dist, diff) {
@@ -441,12 +483,13 @@ class Animal extends Agent {
     }
     return g;
   }
-  takeDamage(amount, fromPos) {
+  takeDamage(amount, fromPos, point, kind, by = null) {
     if (!this.alive) return;
     this.health -= amount;
     this.G.audio.play(this.kind === 'boar' ? 'boar_squeal' : 'crab_click', { position: this.pos });
     if (this.health <= 0) {
-      this.alive = false; this.deathT = 0;
+      this.alive = false; this.deathT = 0; this.byBeast = kind === 'beast' && !by?.tamed; this.G.bus.emit('animal:killed', { agent: this });
+      if (this.byBeast) return;                                              // eaten
       const items = this.kind === 'boar' ? [['raw_meat', 2], ['hide', 1 + (rnd() < 0.5 ? 1 : 0)]] : [['raw_meat', 1]];
       setTimeout(() => this.dropLoot(items), 300);
       return;
@@ -517,9 +560,9 @@ export class AIManager {
     }
   }
 
-  // Ray vs agent hit spheres. Returns { agent, t, point, part } or null.
+  // Ray vs agent hit spheres, prehistoric animals included. Returns { agent, t, point, part } or null.
   raycast(origin, dir, maxDist) {
-    let best = null, bestT = maxDist;
+    let best = this.G.dinos?.raycast(origin, dir, maxDist) || null, bestT = best ? best.t : maxDist;
     for (const a of this.agents) {
       if (!a.alive) continue;
       const dx = a.pos.x - origin.x, dz = a.pos.z - origin.z;

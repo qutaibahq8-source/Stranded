@@ -38,6 +38,7 @@ import { Cutscene, WAKE } from './cutscene.js';
 import { VoiceOver } from './voice.js';
 import { placeDrawing } from './story.js';
 const _underEd = new THREE.Color();
+import { Survival } from './survive.js';
 import { clamp, damp } from './util/noise.js';
 import { desktopStore, installDesktop } from './desktop.js';
 
@@ -246,18 +247,18 @@ G.combatRay = (origin, dir, maxDist, opts = {}) => {
 
 G.save = () => {
   if (G.state !== 'playing' && G.state !== 'paused') return false;
-  const P = G.player;
+  const P = G.player, at = G.survival.savePos();
   const data = {
     v: 1, savedAt: Date.now(), difficulty: G.settings.difficulty,
     time: G.time, hour: G.hour, day: G.day,
-    player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, health: P.health, food: P.food, water: P.water, stamina: P.stamina },
+    player: { x: at.x, y: at.y, z: at.z, yaw: P.yaw, health: P.health, food: P.food, water: P.water, stamina: P.stamina },
     inventory: G.inventory.serialize(), plane: G.plane.serialize(), stats: G.stats,
     respawn: G.respawnPoint ? [G.respawnPoint.x, G.respawnPoint.y, G.respawnPoint.z] : null,
     discovered: [...G.discovered], taken: G.interact.serializeTaken(),
     dead: G.ai.agents.map((a, i) => (!a.alive && a.kind === 'smuggler' ? i : -1)).filter((i) => i >= 0),
     campfires: G.interact.campfires.filter((c) => c.playerBuilt).map((c) => [c.pos.x, c.pos.y, c.pos.z]),
     objectives: [...objState.announced],
-    fishing: G.fishing?.serialize(), voice: G.voice?.serialize(),
+    fishing: G.fishing?.serialize(), voice: G.voice?.serialize(), ...G.survival.save(),
   };
   hotSave = data;
   const ok = store.set(SAVE_KEY, JSON.stringify(data));
@@ -368,6 +369,9 @@ async function boot() {
   G.cutscene = new Cutscene(G);
   G.voice = new VoiceOver(G);
   placeDrawing(G);
+  ui.setLoading(0.9, 'Waking the animals');
+  await tick0();
+  G.survival = new Survival(G, { open: openPanel, close: () => { ui.closeOverlays(); closedOverlay(); }, craft: () => openOverlay('inventory') });
 
   applySettings(G.settings, true);
   ui.setSettings(G.settings);
@@ -427,6 +431,7 @@ function resetForNewGame(difficulty) {
   G.plane.load({ installed: [], fuel: 0, searched: false });
   G.plane.placeWreck();
   const P = G.player;
+  G.survival.reset();
   Object.assign(P, { health: 100, stamina: 100, food: 82, water: 70, oxygen: 100, dead: false });
   objState.announced = new Set();
   objState.last = '';
@@ -473,6 +478,7 @@ function continueGame() {
   G.ai.agents = G.ai.agents.filter((a) => !a.removed);
   for (const c of s.campfires || []) G.interact.addCampfire(new THREE.Vector3(c[0], c[1], c[2]), true);
   G.fishing?.load(s.fishing);
+  G.survival.load(s);
   // a save from before the voices: don't narrate what has already happened
   G.voice.reset(s.voice || VoiceOver.guess(s)); G.refreshDrawing();
   G.stats = { ...G.stats, ...(s.stats || {}) };
@@ -543,7 +549,15 @@ input.onLockChange = (locked) => {
 
 // ---------------------------------------------------------------- inventory / map / crafting
 let overlayOpenedByGame = false;
-function invModel() { return G.inventory.model(G.interact.nearCampfire(G.player.pos, 4.5), G.weapons.slot); }
+function invModel() { return G.inventory.model(G.survival.craftContext(), G.weapons.slot); }
+function openPanel(kind, model, opts) {
+  if (G.state !== 'playing') return;
+  overlayOpenedByGame = true;
+  input.wantLock = false; input.releaseLock();
+  ui.openPanel(kind, model, opts);
+  audio.play('ui_open', { volume: 0.6 });
+  setTimeout(() => { overlayOpenedByGame = false; }, 300);
+}
 function openOverlay(kind) {
   overlayOpenedByGame = true;
   input.wantLock = false; input.releaseLock();
@@ -558,7 +572,7 @@ function closedOverlay() {
   input.requestLock();
 }
 bus.on('ui:overlayClosed', closedOverlay);
-bus.on('inv:changed', () => { if (ui.isOverlayOpen()) ui.refreshInventory(invModel()); });
+bus.on('inv:changed', () => { if (ui.isOverlayOpen() && !ui.panel) ui.refreshInventory(invModel()); });
 bus.on('ui:moveSlot', ({ from, to } = {}) => { G.inventory.move(from, to); ui.refreshInventory(invModel()); });
 bus.on('ui:selectHotbar', ({ slot } = {}) => { if (slot >= 0) G.weapons.equip(slot); });
 bus.on('ui:useSlot', ({ slot } = {}) => useSlot(slot));
@@ -573,25 +587,16 @@ bus.on('ui:dropSlot', ({ slot } = {}) => {
   G.interact.spawnPickup(taken.id, taken.count, new THREE.Vector3(x, Math.max(heightAt(x, z), G.collision.groundAt(x, z, P.pos.y + 0.5)), z));
   audio.play('pickup', { pitch: 0.6, volume: 0.5 });
 });
-bus.on('ui:craft', ({ recipeId } = {}) => {
-  const r = DATA.RECIPES.find((x) => x.id === recipeId);
-  if (!r) return;
-  if (r.station === 'campfire' && !G.interact.nearCampfire(G.player.pos, 4.5)) { ui.notify('Needs a campfire nearby', 'warn'); return; }
-  if (!G.inventory.consume(r.cost)) { ui.notify('Missing materials', 'warn'); return; }
-  const left = G.inventory.add(r.out.id, r.out.count);
-  if (left > 0) G.interact.spawnPickup(r.out.id, left, G.player.pos.clone());
-  audio.play('craft');
-  ui.notify(`Crafted ${ITEMS[r.out.id].name}${r.out.count > 1 ? ' × ' + r.out.count : ''}`, 'item', r.out.id);
-  G.stats.crafted = (G.stats.crafted || 0) + 1;
-});
+bus.on('ui:craft', ({ recipeId, times } = {}) => G.survival.craft(recipeId, times));
 function useSlot(slot) {
   const st = G.inventory.slots[slot];
   if (!st) return;
   const def = ITEMS[st.id];
-  if (def.equip || def.placeable || st.id === 'flask') { G.weapons.equip(slot); if (ui.isOverlayOpen()) { ui.closeOverlays(); closedOverlay(); } return; }
+  if (G.player.mount && !def.consumable) { ui.notify('Get down first', 'info'); return; }
+  if (def.equip || def.placeable || def.build || st.id === 'flask') { G.weapons.equip(slot); if (ui.isOverlayOpen()) { ui.closeOverlays(); closedOverlay(); } return; }
   if (def.consumable) {
     const P = G.player;
-    if ((def.consumable.health || 0) > 0 && !def.consumable.food && !def.consumable.water && P.health >= 100) { ui.notify('You are not hurt', 'info'); return; }
+    if ((def.consumable.health || 0) > 0 && !def.consumable.food && !def.consumable.water && P.health >= P.max.health) { ui.notify('You are not hurt', 'info'); return; }
     G.inventory.removeAt(slot, 1);
     P.consume(def.consumable);
     G.stats.consumed = (G.stats.consumed || 0) + 1;
@@ -614,7 +619,7 @@ function mapModel() {
     image: G.terrain.mapCanvas, worldSize: GRID.half * 2,
     pois: POIS.map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, discovered: G.discovered.has(p.id) || objectivePois.has(p.id), objective: objectivePois.has(p.id), done: G.plane.searched && !objectivePois.has(p.id) && PLANE_PARTS.some((q) => q.poi === p.id) })),
     player: { x: P.pos.x, z: P.pos.z, heading: P.heading() },
-    plane: { x: G.plane.pos.x, z: G.plane.pos.z },
+    plane: { x: G.plane.pos.x, z: G.plane.pos.z }, own: G.survival.map(),
   };
 }
 
@@ -676,7 +681,7 @@ function respawn() {
   const rp = G.respawnPoint;
   const x = rp ? rp.x + 1.5 : WAKE.x, z = rp ? rp.z + 1.0 : WAKE.z;
   P.spawn(x, z, P.yaw);
-  Object.assign(P, { health: 65, stamina: 100, oxygen: 100, food: Math.max(P.food, 45), water: Math.max(P.water, 45), dead: false, swimming: false });
+  Object.assign(P, { health: P.max.health * 0.65, stamina: P.max.stamina, oxygen: P.max.oxygen, food: Math.max(P.food, 45), water: Math.max(P.water, 45), dead: false, swimming: false });
   // smugglers stand down
   for (const a of G.ai.agents) if (a.kind === 'smuggler' && a.alive) { a.state = 'patrol'; a.awareness = 0; }
   G.post.u.uDamage.value = 0;
@@ -744,6 +749,8 @@ function updateWorld(dt) {
   G.cover.update(dt, G, camera);
   fitHorizon();
   G.cc0?.update(camera, dt);
+  G.ore?.update(dt, camera, (G.settings.viewDistance || 1600) / 1600);
+  G.floaters?.update(dt, camera);
   // smoke and steam take the scene's light (a white scatterer under the sun, sky and any lightning)
   // and the caldera's glow; the plume leans with the trade wind, the way the clouds drift
   const sk = G.sky;
@@ -807,6 +814,7 @@ function tick(dt) {
   if (st === 'title') setTitleCamera(dt);
   if (st === 'intro' || st === 'ending') G.cutscene.update(dt);
   if (st === 'playing') tickPlaying(dt);
+  else if (st === 'dead' || st === 'flight' || st === 'ending') G.survival.idle(dt);
   G.voice.update(dt);
   if (G.debugCam) { const c = G.debugCam; camera.position.set(c.pos[0], c.pos[1], c.pos[2]); camera.up.set(0, 1, 0); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.fov = c.fov || 60; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
   if (st === 'dead') { G.ai.update(dt); G.player.pitch = damp(G.player.pitch, 0.6, 1, dt); camera.position.y = damp(camera.position.y, G.player.pos.y + 0.3, 2, dt); camera.rotation.z = damp(camera.rotation.z, 0.5, 2, dt); }
@@ -817,7 +825,7 @@ function tick(dt) {
   }
   if (st !== 'intro' && st !== 'ending' && st !== 'flight') G.plane.update(dt, G.time);
   updateWorld(dt);
-  G.weapons.vm.visible = st === 'playing' && !G.cinematic;
+  G.weapons.vm.visible = st === 'playing' && !G.cinematic && !G.player.mount;
   // post grading
   const u = post.u;
   const P = G.player;
@@ -855,9 +863,10 @@ function tickPlaying(dt) {
     if (input.pressed('Escape')) { pause(); return; }
     if (input.pressed('Tab') || input.pressed('KeyI')) openOverlay('inventory');
     else if (input.pressed('KeyM')) openOverlay('map');
-    for (let i = 0; i < 6; i++) if (input.pressed('Digit' + (i + 1))) W.equip(i);
+    G.survival.keys(input, false);
+    if (!P.mount) for (let i = 0; i < 6; i++) if (input.pressed('Digit' + (i + 1))) W.equip(i);
     if (input.pressed('KeyQ')) W.equip(-1);
-    if (input.mouse.wheel) {
+    if (input.mouse.wheel && !P.mount) {
       let s = W.slot < 0 ? 0 : W.slot;
       for (let k = 0; k < 6; k++) { s = (s + (input.mouse.wheel > 0 ? 1 : 5)) % 6; if (G.inventory.slots[s]) { W.equip(s); break; } }
     }
@@ -865,15 +874,18 @@ function tickPlaying(dt) {
   P.frozen = overlay;
   if (overlay) input.consumeMouse();
   P.update(dt, input);
-  W.update(dt, input, !overlay && !P.dead);
-  G.fishing?.update(dt, input, !overlay && !P.dead);
+  const hands = !overlay && !P.dead && !P.mount;   // free to use what is in them
+  W.update(dt, input, hands);
+  G.fishing?.update(dt, input, hands);
   G.ai.update(dt);
+  G.survival.update(dt, overlay);
 
   // interaction
   const eye = P.eyePos(_v), fwd = P.forward(_v2);
-  const it = overlay ? null : G.interact.pick(eye, fwd, 3.0);
-  G.lookTarget = it; // gamepad X interacts when something is targeted, otherwise reloads
+  const it = G.survival.target(overlay || P.mount ? null : G.interact.pick(eye, fwd, 3.0), eye, fwd, overlay);
+  G.lookTarget = it && !it.quiet ? it : null; // gamepad X interacts when something is targeted, otherwise reloads
   if (it && input.pressed('KeyE')) it.onUse();
+  else if (G.survival.alt && input.pressed('KeyG')) G.survival.alt.onAlt();
 
   // discovery of places
   for (const p of POIS) {
@@ -917,6 +929,7 @@ function updateHUD(it) {
     }
   }
   for (const a of G.ai.agents) if (a.alive && a.kind === 'smuggler' && a.state === 'alert' && a.pos.distanceTo(P.pos) < 90) addMarker('e' + G.ai.agents.indexOf(a), '', a.pos.x, a.pos.z, 'enemy');
+  G.survival.markers(addMarker);
   const hotbar = inv.slots.slice(0, 6).map((s) => (s ? { id: s.id, count: s.count, durability: inv.durabilityRatio(s) } : null));
   const prog = W.progress || G.plane.jobProgress();
   const boss = G.ai.boss;
@@ -925,11 +938,11 @@ function updateHUD(it) {
   const stealth = P.crouched ? clamp(Math.max(aw, (P.visibility - 0.1) * 0.55), 0, 1) : aw > 0.05 ? aw : null;
   const hours = G.hour, h = Math.floor(hours), mnt = Math.floor((hours - h) * 60);
   ui.updateHUD({
-    health: P.health, stamina: P.stamina, food: P.food, water: P.water, oxygen: P.oxygen, underwater: P.underwater, heat: P.heat,
+    health: P.health / P.max.health * 100, stamina: P.stamina / P.max.stamina * 100, food: P.food / P.max.food * 100, water: P.water / P.max.water * 100, oxygen: P.oxygen / P.max.oxygen * 100, underwater: P.underwater, heat: P.heat,
     heading, markers, clock: { day: G.day, hours: h, minutes: mnt },
     ammo: W.ammoInfo(), weaponName: W.id ? ITEMS[W.id]?.name : '', hotbar, activeSlot: W.slot,
     crosshair: W.hitmarker > 0 ? 'hit' : P.aiming ? 'aim' : 'default',
-    interact: it ? { text: it.label(), key: 'E' } : null,
+    ...G.survival.hud(),
     progress: prog, fishing: G.fishing?.hud || null, fps: G.settings.showFps ? Math.round(fps) : null, perf: G.settings.showFps ? { cpu: cpuAvg, gpu: gpuTimer.ms, w: G.render?.w, h: G.render?.h, scale: G.render?.scale } : null, stealth, bossBar,
   });
 }
@@ -955,7 +968,7 @@ function driveAmbience() {
   });
   if (st === 'playing') {
     const alert = G.ai.anyAlert(), aw = G.ai.maxAwareness();
-    audio.setMusic(alert ? 'combat' : aw > 0.45 ? 'tension' : 'explore');
+    audio.setMusic(alert || G.survival.danger() ? 'combat' : aw > 0.45 ? 'tension' : 'explore');
   }
 }
 

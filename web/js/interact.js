@@ -7,6 +7,7 @@ import { heightAt } from './world/heightfield.js';
 import { makeSoftSprite } from './util/textures.js';
 import { makeWeapon, WEAPON_MODELS } from './characters.js';
 import { makeFishMesh } from './world/fish.js';
+import { makeGoods } from './world/craftgoods.js';
 
 const _c = new THREE.Vector3();
 let glintTex = null;
@@ -27,7 +28,7 @@ function pickupMesh(G, id) {
       return g;
     }
   }
-  const real = makePickup(id);
+  const real = makePickup(id) || makeGoods(id);
   if (real) return real;
   const assetFor = { fuel_can: 'jerrycan', rifle: 'rifle', pistol: 'pistol', hatchet: 'hatchet', spear: 'spear', bow: 'bow', torch: 'torch', toolbox: null };
   const a = assetFor[id] ? cloneAsset(assetFor[id]) : null;
@@ -183,14 +184,14 @@ export class Interact {
     const loop = G.audio.startLoop('campfire', { position: pos.clone(), volume: 0.7 });
     const cf = { pos: pos.clone(), light, emitter, loop, mesh, playerBuilt };
     this.campfires.push(cf);
-    const cookable = () => (G.inventory.count('raw_meat') ? 'raw_meat' : G.inventory.count('raw_fish') ? 'raw_fish' : null);
+    const cookable = () => (G.inventory.count('prime_meat') ? 'prime_meat' : G.inventory.count('raw_meat') ? 'raw_meat' : G.inventory.count('raw_fish') ? 'raw_fish' : null);
     if (playerBuilt) { G.respawnPoint = pos.clone(); G.stats.campfires = (G.stats.campfires || 0) + 1; G.bus.emit('campfire:built', cf); }
     this.register({
       type: 'campfire', mesh, pos: new THREE.Vector3(pos.x, pos.y + 0.4, pos.z), radius: 0.9,
-      label: () => { const c = cookable(); return c === 'raw_meat' ? 'Cook raw meat' : c === 'raw_fish' ? 'Cook raw fish' : 'Rest and save'; },
+      label: () => { const c = cookable(); return c === 'prime_meat' ? 'Cook prime meat' : c === 'raw_meat' ? 'Cook raw meat' : c === 'raw_fish' ? 'Cook raw fish' : 'Rest and save'; },
       onUse: () => {
         const c = cookable();
-        if (c) { G.inventory.remove(c, 1); G.giveItem(c === 'raw_meat' ? 'cooked_meat' : 'cooked_fish', 1); G.audio.play('fire_ignite', { pitch: 1.4, volume: 0.6 }); }
+        if (c) { G.inventory.remove(c, 1); G.giveItem(c === 'prime_meat' ? 'cooked_prime' : c === 'raw_meat' ? 'cooked_meat' : 'cooked_fish', 1); G.audio.play('fire_ignite', { pitch: 1.4, volume: 0.6 }); }
         else { G.respawnPoint = pos.clone(); G.save(); G.ui.notify('Game saved. Respawn point set.', 'info', 'campfire'); }
       },
     });

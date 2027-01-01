@@ -25,6 +25,9 @@ export class Player {
     this.frozen = false;
     this.lastAirY = 0; this.airborneTime = 0;
     this.camOffset = new THREE.Vector3();
+    // set by the levels (progress.js) and by riding (dinos/index.js)
+    this.max = { health: 100, stamina: 100, oxygen: 100, food: 100, water: 100 };
+    this.carry = 110; this.load = 0; this.power = 1; this.quick = 1; this.mount = null;
   }
 
   spawn(x, z, yaw = 0, y = null) {
@@ -43,8 +46,10 @@ export class Player {
   eyePos(out = new THREE.Vector3()) { return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z); }
   heading() { return ((-this.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); } // 0 = north, clockwise
 
-  damage(amount, cause = 'Unknown', from = null) {
+  damage(amount, cause = 'Unknown', from = null, attacker = null) {
     if (this.dead || amount <= 0) return;
+    if (attacker && this.G.dinos) { this.G.dinos.enemy = attacker; this.G.dinos.enemyT = 16; }   // tamed animals come to help
+    if (this.mount && from) { this.mount.takeDamage(amount * 0.6, from, null, 'beast', attacker); amount *= 0.45; }   // the animal takes most of it
     const diff = DIFFICULTIES[this.G.settings.difficulty] || DIFFICULTIES.castaway;
     this.health -= amount;
     this.lastDamageCause = cause;
@@ -60,9 +65,45 @@ export class Player {
   }
 
   consume(stats) {
-    if (stats.food) this.food = clamp(this.food + stats.food, 0, 100);
-    if (stats.water) this.water = clamp(this.water + stats.water, 0, 100);
-    if (stats.health) { if (stats.health > 0) this.health = clamp(this.health + stats.health, 0, 100); else this.damage(-stats.health, 'Food poisoning'); }
+    if (stats.food) this.food = clamp(this.food + stats.food, 0, this.max.food);
+    if (stats.water) this.water = clamp(this.water + stats.water, 0, this.max.water);
+    if (stats.health) { if (stats.health > 0) this.health = clamp(this.health + stats.health, 0, this.max.health); else this.damage(-stats.health, 'Food poisoning'); }
+  }
+
+  // hunger, thirst and healing. effort: 0 at rest, 1 running
+  needs(dt, diff, effort) {
+    const G = this.G;
+    const drain = diff.drain * (G.debugNoDrain ? 0 : 1);
+    this.food -= 0.065 * drain * dt * (1 + 0.4 * effort);
+    this.water -= 0.105 * drain * dt * (1 + 0.6 * effort) * (1 + this.heat * 2);
+    this.food = Math.max(0, this.food); this.water = Math.max(0, this.water);
+    if (this.food <= 0) this.damage(0.55 * dt, 'Starved');
+    if (this.water <= 0) this.damage(0.8 * dt, 'Died of thirst');
+    if (this.food > 55 && this.water > 55 && this.health < this.max.health) this.health = Math.min(this.max.health, this.health + 0.0022 * this.max.health * dt);
+  }
+
+  lavaHeat(dt) {
+    // lava / caldera heat
+    const dl = Math.hypot(this.pos.x - LAVA.x, this.pos.z - LAVA.z);
+    this.heat = clamp(1 - (dl - LAVA.r) / 30, 0, 1) * (this.pos.y < LAVA.level + 12 ? 1 : 0.3);
+    if (dl < LAVA.r + 1 && this.pos.y < LAVA.level + 1.2) this.damage(60 * dt, 'Burned in the lava');
+    else if (this.heat > 0.6) this.damage(3 * (this.heat - 0.6) * dt, 'Heatstroke');
+  }
+
+  // on the back of an animal: it does the walking, the rider looks round, gets hungry and is seen
+  updateMounted(dt, input, diff) {
+    const G = this.G, d = this.mount;
+    G.dinos.ride(dt, input, !this.frozen);
+    if (!this.mount) return;
+    this.pos.set(d.pos.x, d.pos.y + d.hipY, d.pos.z); this.vel.set(Math.sin(d.yaw) * d.speed, 0, Math.cos(d.yaw) * d.speed);
+    this.onGround = false; this.swimming = this.underwater = this.sprinting = this.crouched = this.aiming = false; this.wading = 0;
+    this.lastAirY = this.pos.y; this.airborneTime = 0;
+    this.distanceWalked += d.speed * dt;
+    this.stamina = Math.min(this.max.stamina, this.stamina + 20 * dt); this.oxygen = Math.min(this.max.oxygen, this.oxygen + 25 * dt); this.exhausted = false;
+    this.needs(dt, diff, 0.2); this.lavaHeat(dt);
+    this.visibility = clamp((d.flying ? 0.7 : 1.1 + d.sp.tall * 0.06) * (1 - (1 - G.sky.sunFactor) * 0.5), 0.2, 1.5);
+    this.noise = d.flying ? 4 : Math.min(30, 4 + d.speed * 1.6 + (d.sp.step || 0) * 6);
+    this.recoil = damp(this.recoil, 0, 9, dt); this.recoilYaw = damp(this.recoilYaw, 0, 9, dt); this.shake = Math.max(0, this.shake - dt * 1.8); this.fovKick = damp(this.fovKick, 0, 4, dt);
   }
 
   update(dt, input) {
@@ -85,6 +126,7 @@ export class Player {
       }
       this.pitch = clamp(this.pitch, -1.5, 1.5);
     }
+    if (this.mount) { this.updateMounted(dt, input, diff); return; }
     // ---------- intent ----------
     let mx = 0, mz = 0;
     if (!this.frozen) {
@@ -97,7 +139,7 @@ export class Player {
     const moving = mx !== 0 || mz !== 0;
     if (G.settings.toggleCrouch) { if (input.pressed('KeyC') || input.pressed('ControlLeft')) this.crouched = !this.crouched; }
     else this.crouched = input.isDown('KeyC') || input.isDown('ControlLeft');
-    const wantSprint = input.isDown('ShiftLeft') && moving && mz < 0 && !this.crouched && !this.exhausted && !this.aiming;
+    const wantSprint = input.isDown('ShiftLeft') && moving && mz < 0 && !this.crouched && !this.exhausted && !this.aiming && this.load <= 1;
 
     // ---------- environment ----------
     // follow the rendered swell: same depth-dependent amplitude as the water shader
@@ -122,7 +164,7 @@ export class Player {
     if (this.aiming && !this.swimming) speed *= 0.6;
     speed *= 1 - this.wading * 0.45;
     if (this.health < 25) speed *= 0.85;
-    speed *= Math.max(0.3, analog);
+    speed *= Math.max(0.3, analog) * this.quick * (this.load > 1 ? 0.55 : this.load > 0.7 ? 1 - (this.load - 0.7) / 0.3 * 0.25 : 1);
     this.sprinting = wantSprint && (this.onGround || this.swimming);
 
     if (this.swimming) {
@@ -156,6 +198,7 @@ export class Player {
     }
     // collide with structures / trees
     G.collision.resolve(this.pos, RADIUS, this.crouched ? 1.2 : 1.8, 0.5);
+    G.dinos?.pushOut(this.pos, RADIUS);
     // ground
     const g2 = G.collision.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.1);
     if (!this.swimming) {
@@ -181,27 +224,17 @@ export class Player {
     else { this.staminaDelay -= dt; if (this.staminaDelay <= 0) this.stamina += (this.crouched ? 26 : 20) * dt; }
     if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; }
     if (this.exhausted && this.stamina > 30) this.exhausted = false;
-    this.stamina = clamp(this.stamina, 0, 100);
+    this.stamina = clamp(this.stamina, 0, this.max.stamina);
     if (this.swimming && this.stamina <= 0) this.damage(4 * dt, 'Drowned');
 
-    const drain = diff.drain * (G.debugNoDrain ? 0 : 1);
-    this.food -= 0.065 * drain * dt * (this.sprinting ? 1.4 : 1);
-    this.water -= 0.105 * drain * dt * (this.sprinting ? 1.6 : 1) * (1 + this.heat * 2);
-    this.food = Math.max(0, this.food); this.water = Math.max(0, this.water);
-    if (this.food <= 0) this.damage(0.55 * dt, 'Starved');
-    if (this.water <= 0) this.damage(0.8 * dt, 'Died of thirst');
-    if (this.food > 55 && this.water > 55 && this.health < 100) this.health = Math.min(100, this.health + 0.22 * dt);
+    this.needs(dt, diff, this.sprinting ? 1 : 0);
 
     const eyeY = this.pos.y + this.eye;
     this.underwater = eyeY < wl - 0.05;
     if (this.underwater) { this.oxygen -= 3.4 * dt; if (this.oxygen <= 0) { this.oxygen = 0; this.damage(9 * dt, 'Drowned'); } }
-    else this.oxygen = Math.min(100, this.oxygen + 25 * dt);
+    else this.oxygen = Math.min(this.max.oxygen, this.oxygen + 25 * dt);
 
-    // lava / caldera heat
-    const dl = Math.hypot(this.pos.x - LAVA.x, this.pos.z - LAVA.z);
-    this.heat = clamp(1 - (dl - LAVA.r) / 30, 0, 1) * (this.pos.y < LAVA.level + 12 ? 1 : 0.3);
-    if (dl < LAVA.r + 1 && this.pos.y < LAVA.level + 1.2) this.damage(60 * dt, 'Burned in the lava');
-    else if (this.heat > 0.6) this.damage(3 * (this.heat - 0.6) * dt, 'Heatstroke');
+    this.lavaHeat(dt);
 
     // ---------- stealth / noise ----------
     const night = 1 - G.sky.sunFactor;

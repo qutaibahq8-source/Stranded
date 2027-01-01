@@ -64,6 +64,37 @@ export const ICONS = {
          <path d="M12 9.9c-1.2-3-1.2-5.6 0-7.6 1.4 2 1.4 4.6 0 7.6z" ${FS} transform="rotate(240 12 12)"/>`,
   fuel_can: `<path d="M6 5h9l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" ${FS}/><path d="M8 5V3h4v2"/><path d="M8.2 10.5l6.6 6.6M14.8 10.5l-6.6 6.6" opacity=".6"/>`,
 
+  // ---------------------------------------------------------------- animals, levels, bases
+  paw: `<ellipse cx="12" cy="15.8" rx="4.6" ry="3.8" ${FS}/><ellipse cx="5.6" cy="11" rx="1.7" ry="2.3"/><ellipse cx="9.6" cy="6.6" rx="1.7" ry="2.5"/><ellipse cx="14.4" cy="6.6" rx="1.7" ry="2.5"/><ellipse cx="18.4" cy="11" rx="1.7" ry="2.3"/>`,
+  star: `<path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z" ${FS}/>`,
+  weight: `<path d="M6.5 9h11l2.5 11.5H4z" ${FS}/><circle cx="12" cy="6" r="2.8"/>`,
+  boot: `<path d="M8 3.5h6V13c0 1 .8 1.6 2 2l3 1c1 .4 1.5 1.2 1.5 2.3V20H8z" ${FS}/><path d="M8 17.2h12M10.5 7H14M10.5 10H14"/>`,
+  feather: `<path d="M19.5 3.5C12 3.5 7 8.6 6.4 16.6c8-.2 13.1-5 13.1-13.1z" ${FS}/><path d="M4 20.5L15.5 8M9.6 14.4l-.2-4M12.6 11.2l4.2-.2"/>`,
+  bone: `<path d="M7.2 14.2l7-7a2.5 2.5 0 1 1 3.3-2.8 2.5 2.5 0 1 1 2.1 3.9l-8.3 8.3a2.5 2.5 0 1 1-3.6 2.9 2.5 2.5 0 1 1-.5-5.3z" ${FS}/>`,
+  tooth: `<path d="M7 3.5c3 1 7 1 10 0 1 4-1 11.5-7.5 17C9 15.500 6.500 9 7 3.500z" ${FS}/><path d="M7.300 7c3 .9 6.500.9 9.600 0M10.500 11.500l.8 4.500"/>`,
+  meat_prime: `<path d="M4 11c0-4.500 4.500-7 9-6.500 4 .5 7.500 3 7.500 7 0 4.500-4 7.500-9 7.500S4 15.500 4 11z" ${FS}/><circle cx="9" cy="10" r="2.200"/><path d="M13 9c2 .2 3.500 1.200 4.200 2.800M12 14.500c2 .6 3.600.3 5-.7"/>`,
+  ore: `<path d="M3.500 17.500l2.800-6.800L11 6.800l5.200 1.400 3.800 5.300-1.600 4.800H5.200z" ${FS}/><path d="M8 14.500l2.500-3.500 2 2 2.500-2.800 1.600 2.800" /><circle cx="9.600" cy="16" r=".8" ${F}/><circle cx="14" cy="15.600" r=".8" ${F}/>`,
+  ingot: `<path d="M3 16.500l2.500-5h6l2.500 5z" ${FS}/><path d="M10.500 16.500l2.500-5h6l2.500 5z"/><path d="M7 11l2.500-4.500h6L18 11" ${FS}/>`,
+  sedative: `<path d="M9.500 3h5M10.500 3v5.500L6 17c-.9 1.800.3 4 2.400 4h7.200c2.100 0 3.300-2.200 2.400-4l-4.500-8.500V3"/><path d="M7.800 14.500h8.400l1.400 2.900c.5 1.200-.4 2.400-1.700 2.400H8.100c-1.300 0-2.200-1.200-1.700-2.400z" ${FS}/><path d="M18.500 4h3l-3 3.500h3"/>`,
+  tranq_arrow: `<path d="M5 19L18 6"/><path d="M19.500 4.500l-6.600 1.900 4.700 4.700z" ${F}/><path d="M5 19l-1.200-3.200M5 19l3.200 1.200"/><path d="M17.500 15.500c1.300 1.600 2 2.700 2 3.700a2 2 0 0 1-4 0c0-1 .7-2.100 2-3.700z" ${FS}/>`,
+  club: `<path d="M5.500 20.500L11 12.500"/><path d="M9.300 11.800C10 7 13.500 3.200 17.300 3.200c2.300 0 3.700 1.900 3.100 4.200-.9 3.400-4.700 6.100-8.900 6.300z" ${FS}/><circle cx="15" cy="7.500" r=".7" ${F}/><circle cx="17.300" cy="6.300" r=".7" ${F}/><circle cx="13.500" cy="10.200" r=".7" ${F}/>`,
+  pickaxe: `<path d="M5.500 20.500L15 8"/><path d="M5 7.500c4-3.800 9.500-4.500 14-.7 1.600 3.600 1.700 7 .4 10.200-1-5-4.400-8.800-14.400-9.500z" ${FS}/>`,
+  saddle: `<path d="M4 8c2.500 1.800 5 2.300 8 2.300S17.500 9 20 6c.8 3.500-.4 7.200-3.500 8.500-3 1.200-7 1-9.500-.3C5 13 4 10.500 4 8z" ${FS}/><path d="M9 14.800V18M15 14.800V18"/><path d="M7.500 18h3l-.4 2.500H7.900zM13.500 18h3l-.4 2.500h-2.200z"/>`,
+  b_foundation: `<path d="M3 11l9-4 9 4-9 4z" ${FS}/><path d="M3 11v4l9 4 9-4v-4M12 15v4M6.500 9.500l9 4M9.500 8.200l9 4" opacity=".8"/>`,
+  b_wall: `<path d="M4 4.500h16v15H4z" ${FS}/><path d="M8 4.500v15M12 4.500v15M16 4.500v15"/>`,
+  b_doorway: `<path d="M4 4.500h16v15h-5V9H9v10.500H4z" ${FS}/>`,
+  b_door: `<path d="M7 3.500h10v17H7z" ${FS}/><path d="M10.300 3.500v17M13.700 3.500v17"/><circle cx="15.300" cy="12.500" r=".8" ${F}/>`,
+  b_window: `<path d="M4 4.500h16v15H4z" ${FS}/><path d="M8.500 8.500h7v6h-7zM12 8.500v6"/>`,
+  b_ceiling: `<path d="M3 9l9-4 9 4-9 4z" ${FS}/><path d="M3 9v1.800l9 4 9-4V9"/><path d="M6 13.500V19M18 13.500V19" opacity=".6"/>`,
+  b_roof: `<path d="M12 4L3 14h4l5-5.800L17 14h4z" ${FS}/><path d="M6 14v6M18 14v6" opacity=".6"/><path d="M6.500 10.500l2 2.300M17.500 10.500l-2 2.300"/>`,
+  b_stairs: `<path d="M3.500 20v-4H8v-4h4.500V8H17V4h3.500v16z" ${FS}/>`,
+  b_railing: `<path d="M3.500 8h17M3.500 13h17M5 6v14M12 6v14M19 6v14"/>`,
+  b_spikes: `<path d="M3.500 19L8 5l2.500 14M9.500 19L14 5l2.500 14M14.500 19L19 7l2 12z" ${FS}/><path d="M2.500 16.500h19"/>`,
+  b_chest: `<path d="M3.500 11c0-3 1.500-5 4-5h9c2.500 0 4 2 4 5v8.500h-17z" ${FS}/><path d="M3.500 11.500h17M10.300 10h3.400v4h-3.400z"/>`,
+  b_bed: `<path d="M3.500 5v14M3.500 16h17v3M20.500 16v-3.500a2 2 0 0 0-2-2h-8V16" ${FS}/><circle cx="7" cy="12" r="2"/>`,
+  b_bench: `<path d="M3 9h18v3H3z" ${FS}/><path d="M5 12v8M19 12v8M5 17h14"/><path d="M8 9V6.500h5V9"/>`,
+  b_forge: `<path d="M5 20.500L7.500 9h9L19 20.500z" ${FS}/><path d="M10 9V4h4v5"/><path d="M12 12.500c1.600 1.500 2.300 2.800 2.300 4a2.300 2.300 0 0 1-4.600 0c0-1.200.8-2 1.500-2.700.2.600.5.900.8 1 .2-.7.200-1.500 0-2.300z"/>`,
+
   // ---------------------------------------------------------------- HUD glyphs
   health: `<path d="M9 3.5h6v5.5h5.5v6H15v5.5H9V15H3.5V9H9z" ${FS}/>`,
   stamina: `<path d="M13.2 2.5L5.5 13.2h5.6l-1 8.3 7.9-10.8h-5.7z" ${FS}/>`,
@@ -104,7 +135,9 @@ export function itemCategory(item) {
   if (!item) return 'misc';
   if (item.part) return 'part';
   if (item.key) return 'key';
-  if (item.equip) return ['pistol', 'rifle', 'bow', 'spear'].includes(item.equip) ? 'weapon' : 'tool';
+  if (item.equip) return ['pistol', 'rifle', 'bow', 'spear', 'club'].includes(item.equip) ? 'weapon' : 'tool';
+  if (item.saddle) return 'saddle';
+  if (item.build) return 'build';
   if (item.placeable) return 'tool';
   const c = item.consumable;
   if (c) {
@@ -118,7 +151,7 @@ export function itemCategory(item) {
 
 export const CATEGORY_LABEL = {
   part: 'Plane part', key: 'Key item', weapon: 'Weapon', tool: 'Tool', med: 'Medical',
-  water: 'Water', food: 'Food', ammo: 'Ammunition', resource: 'Resource', misc: 'Item',
+  water: 'Water', food: 'Food', ammo: 'Ammunition', resource: 'Resource', misc: 'Item', saddle: 'Saddle', build: 'Building',
 };
 
 /** SVG for an item id, tinted by category through a data attribute. */

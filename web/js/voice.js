@@ -166,6 +166,7 @@ export class VoiceOver {
       if (G.time - (this.last.spotted ?? -1e9) > 150) { this.last.spotted = G.time; this.say('spotted', { prio: URGENT, once: false, delay: 1.5, ttl: 3 }); }
     }));
     bus.on('ai:killed', playing(({ agent }) => {
+      if (agent.byBeast) return;
       if (agent.role === 'boss') { this.say('boss', { delay: 2.2, ttl: 30 }); return; }
       // a comrade close enough to see it calls out
       const o = G.ai.agents.find((a) => a !== agent && a.kind === 'smuggler' && a.alive && a.pos.distanceTo(agent.pos) < 45);

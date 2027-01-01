@@ -62,7 +62,7 @@ export class Creatures {
   // what a hunter would go for now
   findPrey(d) {
     const G = this.G, P = G.player, sp = d.sp; let best = null, bs = 1e9;
-    const see = d.tamed ? 0 : d.senses();
+    const see = d.tamed || this.peace ? 0 : d.senses();
     if (see > 0 && d.distP < see && !(P.mount && P.mount.sp.hp > sp.hp * 1.6) && d.sees(P)) { best = P.mount || P; bs = d.distP * .8; }
     if (d.distP > 280 && !d.tamed) return best;
     const R = sp.sight * (d.tamed ? .55 : .7), hungry = d.hunger > .4 || d.tamed;
@@ -124,6 +124,7 @@ export class Creatures {
   // ------------------------------------------------------------------ per frame
   update(dt) {
     const G = this.G, cam = G.camera, P = G.player; this.time += dt;
+    this.peace = G.state !== 'playing'; if (this.peace) for (const d of this.list) { if (d.target === P) d.target = null; if (d.foe === P) d.foe = null; }
     this.enemyT = Math.max(0, this.enemyT - dt); if (this.enemy && !isAlive(this.enemy)) this.enemy = null;
     _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const VD = (G.settings.viewDistance || 1600) / 1600;
@@ -191,6 +192,8 @@ export class Creatures {
     return true;
   }
 
+  // the player struck something: tamed animals with orders to fight join in
+  struck(a) { if (a.alive && !a.tamed && a !== this.rider) { this.enemy = a; this.enemyT = 14; } }
   orderAll(order) {
     const G = this.G, near = this.list.filter((d) => d.tamed && d.alive && d.distP < 90 && !d.rider); if (!near.length) { G.ui.notify('No tamed animals close enough to hear you', 'info'); return; }
     for (const d of near) { d.order = order; if (order === 'stay') d.home.copy(d.pos); d.setState('idle', .3); d.target = null; }
@@ -200,6 +203,7 @@ export class Creatures {
 
   // ------------------------------------------------------------------ saddles and riding
   fitSaddle(d) { if (d.saddle) return; const s = makeSaddle(d); if (s) { d.saddle = s; d.rig.b.chest.add(s.group); } }
+  takeSaddle(d) { if (!d.saddle) return; d.saddle.group.removeFromParent(); d.saddle = null; }
   mount(d) {
     const G = this.G, P = G.player; if (P.mount || !d.alive || !d.tamed || !d.sp.ride) return;
     this.fitSaddle(d); this.rider = d; d.rider = true; P.mount = d; d.target = null; d.foe = null; d.setState('idle', 1); d.rig.act = null; d.mountT = 0;
