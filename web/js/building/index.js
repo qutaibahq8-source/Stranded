@@ -30,8 +30,16 @@ export class Building {
     if (it.type === 'door') { it.mesh = pieceModel('door', tier).clone(); it.pivot = new THREE.Group(); it.pivot.add(it.mesh); this.G.scene.add(it.pivot); it.open = !!o.open; it.a = it.open ? 1 : 0; this.poseDoor(it); }
     else this.batch(it.type, tier).add(it);
     if (it.type === 'chest') { it.bag = new Inventory(this.G.bus, 30, 'bag:changed'); if (o.bag) it.bag.load(o.bag); }
-    if (it.type === 'forge') { it.light = new THREE.PointLight(0xff7a2a, 9, 7, 1.7); it.light.position.set(x + Math.sin(yaw) * .9, y + .7, z + Math.cos(yaw) * .9); this.G.scene.add(it.light); it.smoke = this.G.fx.addEmitter('smoke', new THREE.Vector3(x, y + 1.9, z), { rate: .35 }); it.loop = this.G.audio.startLoop('campfire', { position: new THREE.Vector3(x, y + .5, z), volume: .4 }); }
+    if (it.type === 'forge') { it.light = this.G.fires.add(new THREE.Vector3(x + Math.sin(yaw) * .9, y + .7, z + Math.cos(yaw) * .9), { color: 0xff7a2a, power: 9, range: 8, flicker: .8 }); it.smoke = this.G.fx.addEmitter('smoke', new THREE.Vector3(x, y + 1.9, z), { rate: .35 }); it.loop = this.G.audio.startLoop('campfire', { position: new THREE.Vector3(x, y + .5, z), volume: .4 }); }
+    this.touched(it);
     return it;
+  }
+  touched(it) { if (it.type === 'foundation') this.floors = true; if (it.type === 'roof' || PIECES[it.type].kind === 'edge') this.gables = true; }
+  // closes the open triangle under a roof wherever a wall stands below its side
+  closeGables() {
+    const B = this.batch('gable', 'wood'); B.items = [];
+    for (const r of this.list) { if (r.type !== 'roof') continue; for (const s of [-1, 1]) { const x = r.x + Math.cos(r.yaw) * 1.5 * s, z = r.z - Math.sin(r.yaw) * 1.5 * s; if (this.list.some((q) => PIECES[q.type].kind === 'edge' && q.type !== 'railing' && Math.abs(q.y + H - r.y) < .35 && Math.hypot(q.x - x, q.z - z) < .4)) B.items.push({ x, y: r.y, z, yaw: r.yaw, hp: r.hp, max: r.max }); } }
+    if (B.items.length > B.cap) B.grow(B.items.length + 8); else B.refresh();
   }
   collide(it) {
     const C = this.G.collision; for (const b of it.boxes) C.removeBox(b); it.boxes = [];
@@ -42,9 +50,9 @@ export class Building {
   poseDoor(it) { it.pivot.position.set(it.x, it.y, it.z); it.pivot.rotation.y = it.yaw - it.a * 1.75; }
   toggleDoor(it) { it.open = !it.open; this.collide(it); this.G.audio.play('metal_creak', { position: _v.set(it.x, it.y + 1, it.z), pitch: it.open ? 1.5 : 1.25, volume: .5 }); }
   remove(it, o = {}) {
-    const i = this.list.indexOf(it); if (i < 0) return; this.list.splice(i, 1); for (const b of it.boxes) this.G.collision.removeBox(b);
+    const i = this.list.indexOf(it); if (i < 0) return; this.list.splice(i, 1); this.touched(it); for (const b of it.boxes) this.G.collision.removeBox(b);
     if (it.pivot) this.G.scene.remove(it.pivot); else this.batch(it.type, it.tier).remove(it);
-    if (it.light) { this.G.scene.remove(it.light); this.G.fx.removeEmitter(it.smoke); it.loop?.stop(.3); }
+    if (it.light) { this.G.fires.remove(it.light); this.G.fx.removeEmitter(it.smoke); it.loop?.stop(.3); }
     if (it.bag) for (const s of it.bag.slots) if (s) this.G.interact.spawnPickup(s.id, s.count, _v.set(it.x + (Math.random() - .5), this.G.collision.groundAt(it.x, it.z, it.y + .5), it.z + (Math.random() - .5)).clone());
     if (o.broken) { const p = _w.set(it.x, it.y + 1, it.z).clone(); this.G.fx.impact(p, null, it.tier === 'stone' ? 'stone' : 'wood'); this.G.fx.spawnDebris?.(p, 5, 3); this.G.audio.play(it.tier === 'stone' ? 'hit_stone' : 'hit_wood', { position: p, pitch: .55, volume: 1 }); }
     if (!o.quiet) this.settle();
@@ -144,7 +152,7 @@ export class Building {
     G.stats.built = (G.stats.built || 0) + 1; G.bus.emit('built', { id, type: it.type, piece: it });
     if (it.type === 'bed') { G.respawnPoint = new THREE.Vector3(it.x, it.y, it.z); G.ui.notify('You will wake up here if you die', 'info', 'b_bed'); }
   }
-  hint() { const c = this.planned; return this.used && c ? { text: c.ok ? 'Place' : c.why, ok: c.ok } : null; }
+  hint() { const c = this.planned; return c ? { text: c.ok ? 'Place' : c.why, ok: c.ok } : null; }
 
   // ------------------------------------------------------------------ using, taking down, damage
   rayPiece(eye, dir, max) { const h = this.G.collision.rayBoxes(eye, dir, max); return h && h.box.ref ? { piece: h.box.ref, t: h.t } : null; }
@@ -176,8 +184,10 @@ export class Building {
     d.attack(null); d.batterT = { p: best, t: .35 };
   }
   update(dt) {
+    if (this.gables) { this.gables = false; this.closeGables(); }
+    if (this.floors) { this.floors = false; this.G.veg.setFloors(this.list.filter((p) => p.type === 'foundation')); }
     this.t += dt; if (!this.used && this.ghost) { this.ghost.visible = false; this.ghost = null; this.planned = null; } this.used = false; const G = this.G;
-    for (const p of this.list) { p.hitT += dt; if (p.pivot) { const a = p.open ? 1 : 0; if (Math.abs(p.a - a) > .002) { p.a += (a - p.a) * Math.min(1, dt * 7); this.poseDoor(p); } p.pivot.visible = Math.hypot(p.x - G.player.pos.x, p.z - G.player.pos.z) < 260; } if (p.light) p.light.intensity = 8 + Math.sin(this.t * 11) * 1.4 + Math.sin(this.t * 5.3) * 1.6; }
+    for (const p of this.list) { p.hitT += dt; if (p.pivot) { const a = p.open ? 1 : 0; if (Math.abs(p.a - a) > .002) { p.a += (a - p.a) * Math.min(1, dt * 7); this.poseDoor(p); } p.pivot.visible = Math.hypot(p.x - G.player.pos.x, p.z - G.player.pos.z) < 260; } }
     if (!G.dinos) return; this.spT = (this.spT || 0) - dt; const spike = this.spT <= 0; if (spike) this.spT = .45;
     for (const d of G.dinos.list) {
       if (d.batterT) { d.batterT.t -= dt; if (d.batterT.t <= 0) { const p = d.batterT.p; d.batterT = null; if (this.list.includes(p)) this.hit(p, d.power * (p.tier === 'stone' ? (d.sp.hp > 800 ? .8 : .05) : d.sp.hp > 800 ? 1.6 : .8), d); } }

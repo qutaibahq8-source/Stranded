@@ -9,7 +9,7 @@ import { fetchBitmap, getAssetSource } from '../assets.js';
 // metres covered by one tile of each texture
 const TILE = {
   wood: 1.1, deck: 0.8, planks: 1.9, painted: 1.9, tin: 1.25, tinrust: 1.9, rust: 1.6, hull: 2.2, flake: 2.0,
-  green: 1.8, concrete: 2.8, plaster: 2.6, canvas: 0.55, burlap: 0.42, thatch: 1.5, bamboo: 1.6,
+  green: 1.8, concrete: 2.8, plaster: 2.6, canvas: 0.55, burlap: 0.42, thatch: 1.5, bamboo: 1.6, basalt: 2.4,
 };
 const sets = new Map();
 export const hasSurface = (n) => sets.has(n);

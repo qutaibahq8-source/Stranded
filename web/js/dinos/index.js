@@ -308,7 +308,7 @@ export class Creatures {
   hud() {
     const d = this.rider; if (d) return { ride: { name: d.name, species: d.sp.name, level: d.level, health: d.health / d.maxHealth, stamina: d.stamina / d.maxStamina, points: d.points, flying: d.flying } };
     const o = this.look; if (!o) return null;
-    return { tag: { name: o.label, species: o.tamed ? o.sp.name : o.sp.latin, level: o.level, sex: o.sex, health: o.alive ? o.health / o.maxHealth : 0, torpor: o.ko || o.torpor > 1 ? o.torpor / o.maxTorpor : null, tame: o.ko ? o.tameK : null, dead: !o.alive, tamed: o.tamed, temper: o.sp.temper, state: !o.alive ? 'dead' : o.ko ? 'ko' : o.tamed ? o.order : null, distance: this.lookD } };
+    return { tag: { name: o.label, species: o.tamed ? o.sp.name : o.sp.latin, level: o.level, sex: o.sex, health: o.alive ? o.health / o.maxHealth : 0, torpor: o.ko || o.torpor > 1 ? o.torpor / o.maxTorpor : null, tame: o.ko ? o.tameK : null, dead: !o.alive, tamed: o.tamed, temper: o.sp.temper, state: !o.alive ? 'Dead' : o.ko ? 'Unconscious' : o.tamed ? (o.order === 'stay' ? 'Staying' : 'Following') : null, distance: this.lookD } };
   }
 
   // ------------------------------------------------------------------ saving

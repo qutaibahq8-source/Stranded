@@ -16,6 +16,37 @@ const radiusOf = (t) => (t.sp ? t.bodyR : .35);
 const WHOLE = { hp: .07, dmg: .04, torpor: .06, stamina: .03 };      // growth per level
 export const STAT_POINTS = { hp: { name: 'Health', per: .10 }, dmg: { name: 'Strength', per: .06 }, stamina: { name: 'Stamina', per: .10 }, speed: { name: 'Speed', per: .02 } };
 
+// Up close the baked scales are joined by finer ones between them, pores, creases and dried mud on the feet. Worked out
+// in the resting pose, so nothing swims when the animal moves, and only within a few metres of the camera.
+const FINE = { rex: [46, 1], bronto: [34, 1], trike: [42, 1], para: [52, 1], raptor: [84, .8], ptera: [90, .5], dodo: [60, 0] };   // scales per metre, strength
+const SKIN_GLSL = `
+varying vec3 vRest; varying float vNear; uniform vec3 uFine; vec2 dnH; float dnM, dnC;
+vec3 dh3(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+float dn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(dh3(i).x,dh3(i+vec3(1,0,0)).x,f.x),mix(dh3(i+vec3(0,1,0)).x,dh3(i+vec3(1,1,0)).x,f.x),f.y),mix(mix(dh3(i+vec3(0,0,1)).x,dh3(i+vec3(1,0,1)).x,f.x),mix(dh3(i+vec3(0,1,1)).x,dh3(i+vec3(1,1,1)).x,f.x),f.y),f.z); }
+// seam between cells: xyz the way the height rises, w 0 on the seam and up to ~.5 in the middle; id: one value per cell
+vec4 seam(vec3 p, out float id){ vec3 i = floor(p - .5), f = p - i, ra = vec3(9.), rb = vec3(9.); float a = 99., b = 99.; id = 0.;
+  for (int z = 0; z < 2; z++) for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec3 g = vec3(x, y, z), h = dh3(i + g), r = g + .2 + h * .6 - f; float d = dot(r, r); if (d < a) { b = a; rb = ra; a = d; ra = r; id = h.y; } else if (d < b) { b = d; rb = r; } }
+  a = sqrt(a); b = sqrt(b); return vec4(ra / max(a, .001) - rb / b, b - a); }`;
+export function closeSkin(m, kind) {
+  const [f, k] = FINE[kind] || [50, 1];
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uFine = { value: new THREE.Vector3(f, k, 0) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vNear;').replace('#include <project_vertex>', '#include <project_vertex>\nvRest = position; vNear = 1. - smoothstep(5., 15., -mvPosition.z);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + SKIN_GLSL)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+dnH = vec2(0.); dnC = 0.; dnM = smoothstep(.42, .05, vRest.y + (dn(vRest * 9.) - .5) * .30) * (.35 + .65 * dn(vRest * 23.));
+vec3 rx = dFdx(vRest), ry = dFdy(vRest); float px = max(length(rx), length(ry)) * uFine.x, nk = vNear * uFine.y * (1. - smoothstep(.22, .55, px));
+if (nk > .01) { vec3 q = vRest * uFine.x + (dn(vRest * 11.) - .5) * 1.4; float id; vec4 e = seam(q, id); float c = smoothstep(0., .30, e.w), t = clamp(e.w / .30, 0., 1.), sl = 6. * t * (1. - t) / .30 * .0011 * 46.;
+  dnC = (c - .7) * nk; dnH = vec2(dot(e.xyz, rx), dot(e.xyz, ry)) * sl * nk;
+  float pore = smoothstep(.70, .84, dn(vRest * uFine.x * 3.1)) * (1. - smoothstep(.06, .16, px)); diffuseColor.rgb *= 1. + (mix(.80, 1.04, c) * (.90 + .2 * id) * (1. - pore * .16) - 1.) * nk; }
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155, .105, .066) * (.75 + .5 * dn(vRest * 40.)), dnM * .72);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(roughnessFactor, .97, dnM * .8) - dnC * .12, .3, 1.);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (dnH != vec2(0.)) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); normal = normalize(abs(det) * normal - sign(det) * (dnH.x * r1 + dnH.y * r2)); }`);
+  };
+  m.customProgramCacheKey = () => 'dino-skin';
+}
+
 export class Dino {
   constructor(M, kind, pos, level = 1, o = {}) {
     const G = M.G, sp = SPECIES[kind];
@@ -28,7 +59,7 @@ export class Dino {
     this.meshes = [];
     // every animal is a slightly different shade
     this.shade = o.shade ?? [(rnd() - .5) * .035, .82 + rnd() * .36, .80 + rnd() * .30];
-    this.root.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (!/eye|hard/i.test(m.material.name || '')) { const h = {}; m.material.color.getHSL(h); _col.setHSL((h.h + this.shade[0] + 1) % 1, clamp(.25 * this.shade[1], 0, 1), .5); m.material.color.setRGB(1, 1, 1).lerp(_col.multiplyScalar(2), .35).multiplyScalar(this.shade[2]); } });
+    this.root.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (!/eye|hard/i.test(m.material.name || '')) { const h = {}; m.material.color.getHSL(h); _col.setHSL((h.h + this.shade[0] + 1) % 1, clamp(.25 * this.shade[1], 0, 1), .5); m.material.color.setRGB(1, 1, 1).lerp(_col.multiplyScalar(2), .35).multiplyScalar(this.shade[2]); closeSkin(m.material, kind); } });
     G.scene.add(this.root);
     this.bodyR = Math.max(...sp.body.map((b) => b[1])) * this.size;
     this.hipY = this.rig.rest.hips.y * this.size;
@@ -102,7 +133,7 @@ export class Dino {
   }
   addTorpor(n, by) {
     if (!this.alive || this.tamed) return;
-    this.torpor = Math.min(this.maxTorpor * 1.25, this.torpor + n);
+    this.torpor = Math.min(this.maxTorpor, this.torpor + n);
     if (!this.ko && this.torpor >= this.maxTorpor) {
       this.ko = true; this.target = null; this.foe = null; this.state = 'ko'; this.flying = false; this.eff = clamp(.55 + .45 * this.health / this.maxHealth, .4, 1); this.bag ||= new Inventory(this.G.bus, this.sp.slots, 'bag:changed');
       this.eatT = this.sp.tame.every; this.rig.act = null; this.voice(this.sp.calls[0], .8);

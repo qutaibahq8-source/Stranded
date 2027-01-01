@@ -107,7 +107,7 @@ export function bake(group) {
     let g = o.geometry.clone();
     if (wrap) { if (o.geometry.attributes.color) g.deleteAttribute('color'); g = wrapUVs(g, { vary: o.material.userData.vary ?? 0.25 }); }
     g.applyMatrix4(_m.multiplyMatrices(inv, o.matrixWorld));
-    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', ...(wrap ? ['color'] : [])].includes(n)) g.deleteAttribute(n);
+    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', ...(wrap || o.material.vertexColors ? ['color'] : [])].includes(n)) g.deleteAttribute(n);
     b.geos.push(g);
     drop.push(o);
   });

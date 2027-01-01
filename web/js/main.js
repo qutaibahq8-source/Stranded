@@ -39,6 +39,7 @@ import { VoiceOver } from './voice.js';
 import { placeDrawing } from './story.js';
 const _underEd = new THREE.Color();
 import { Survival } from './survive.js';
+import { FireLights } from './world/firelight.js';
 import { clamp, damp } from './util/noise.js';
 import { desktopStore, installDesktop } from './desktop.js';
 
@@ -345,7 +346,7 @@ async function boot() {
   ui.setLoading(0.8, 'Gathering the Red Tide');
   await tick0();
   G.weather = new Weather(scene, sky, audio);
-  G.fx = new FX(scene);
+  G.fx = new FX(scene); G.fires = new FireLights(scene);
   post = new Post(renderer, scene, camera);
   post.setSky(sky);
   G.clouds = new VolumetricClouds(renderer, sky);
@@ -751,6 +752,7 @@ function updateWorld(dt) {
   G.cc0?.update(camera, dt);
   G.ore?.update(dt, camera, (G.settings.viewDistance || 1600) / 1600);
   G.floaters?.update(dt, camera);
+  G.fires.update(dt, G.time, camera.position);
   // smoke and steam take the scene's light (a white scatterer under the sun, sky and any lightning)
   // and the caldera's glow; the plume leans with the trade wind, the way the clouds drift
   const sk = G.sky;

@@ -62,7 +62,7 @@ function materials() {
   const m = (x) => { x.userData.shared = true; return x; };
   mats = {
     cloth: m(photo('burlap', { color: 0x9a4a32, scale: .8, rough: 1, normal: 1.1 })), cloth2: m(photo('burlap', { color: 0xc9a868, scale: .8 })),
-    leather: m(photo('canvas', { color: 0x6b4327, scale: 1.1, rough: .62, normal: .55 })), dark: m(photo('canvas', { color: 0x3c2717, scale: .7, rough: .6, normal: .5 })),
+    leather: m(photo('canvas', { color: 0x6b4327, scale: 1.1, rough: .82, normal: .55 })), dark: m(photo('canvas', { color: 0x4a2f1b, scale: .7, rough: .86, normal: .5 })),
     canvas: m(photo('canvas', { color: 0x8f8a6a, scale: .8 })), wood: m(photo('wood', { color: 0xb08d66, scale: .6 })), iron: m(new THREE.MeshStandardMaterial({ color: 0x8d8a84, metalness: .9, roughness: .42 })),
   };
   for (const k of ['cloth', 'cloth2', 'leather', 'dark', 'canvas']) mats[k].side = THREE.DoubleSide;

@@ -3,11 +3,15 @@ import * as THREE from 'three';
 import { bakeAssetParts, hasAsset } from '../assets.js';
 import { heightAt, normalAt, POOL, AIRSTRIP, LAVA, GRID, LAND_EXTENT, regionAt, MOTU } from './heightfield.js';
 import { plantationPalms, mangroveTrees, CLEARINGS } from './regions.js';
-import { mulberry32, Simplex2, smoothstep } from '../util/noise.js';
+import { mulberry32, Simplex2, smoothstep, clamp } from '../util/noise.js';
 import { POIS, WORLD } from '../data.js';
 import { patchVegMaterial, vegDepthMaterial, vegUniforms, dedupeTextures } from './vegmaterial.js';
 import { loadImpostorSet, makeImpostorMesh } from './vegimpostor.js';
 
+// floors the player has laid: no grass grows through them (x, z, cos, sin of the nearest 24)
+const PADS = `
+          uniform vec4 uPads[24]; uniform int uPadN;
+          float pads(vec2 p, float r) { for (int i = 0; i < 24; i++) { if (i >= uPadN) break; vec4 k = uPads[i]; vec2 d = p - k.xy; if (abs(d.x * k.z - d.y * k.w) < r && abs(d.x * k.w + d.y * k.z) < r) return 0.0; } return 1.0; }`;
 const CELL = 160;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -201,7 +205,9 @@ export class Vegetation {
     if (!mkVeg('bush', [['banana_a', 'banana'], ['banana_b', 'banana'], ['alocasia', 'plant'], ['palm_young', 'palm']], 'plant')) mk('bush', ['bush'], (v) => v, fallbackBush);
     mk('berry', ['bush'], (v) => v, fallbackBush);
     if (!mkVeg('fern', ['fern'], 'plant')) mk('fern', ['fern'], (v) => v, fallbackFern);
-    kinds.rock = { variants: [fallbackRock(1), fallbackRock(2), fallbackRock(3)], lo: null };
+    // boulders you can break up: photo-scanned, fitted to the size of their collider
+    const scans = SCANS.filter(([n]) => hasAsset('cc0/' + n)).map(([n, c]) => scannedRock(n, c));
+    kinds.rock = scans.length ? { variants: scans.map((r) => r.hi), los: scans.map((r) => r.lo), lo: null } : { variants: [fallbackRock(1), fallbackRock(2), fallbackRock(3)], lo: null };
     this.kinds = kinds;
     return kinds;
   }
@@ -466,7 +472,7 @@ export class Vegetation {
       uTime: this.windUniforms.uTime, uWind: this.windUniforms.uWind,
       uCenter: { value: new THREE.Vector2() }, uArea: { value: AREA },
       uHeight: { value: null }, uMask: { value: null }, uHalf: { value: GRID.half },
-      uDensity: { value: 1 },
+      uDensity: { value: 1 }, uPads: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uPadN: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, envMapIntensity: 0.55 });
     mat.onBeforeCompile = (shader) => {
@@ -474,13 +480,13 @@ export class Vegetation {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec3 offset; uniform float uTime; uniform float uWind; uniform vec2 uCenter; uniform float uArea;
-          uniform sampler2D uHeight; uniform sampler2D uMask; uniform float uHalf; uniform float uDensity;`)
+          uniform sampler2D uHeight; uniform sampler2D uMask; uniform float uHalf; uniform float uDensity;${PADS}`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
           vec2 wpos = uCenter + mod(offset.xy - uCenter + uArea, uArea * 2.0) - uArea;
           vec2 huv = (wpos + uHalf) / (2.0 * uHalf);
           float ground = texture2D(uHeight, huv).r;
-          float mask = texture2D(uMask, huv).r;
+          float mask = texture2D(uMask, huv).r * pads(wpos, 1.58);
           float dist = length(wpos - uCenter);
           float fade = (1.0 - smoothstep(uArea * 0.55, uArea * 0.95, dist));
           float keep = step(offset.z, mask * uDensity) * fade;
@@ -508,7 +514,7 @@ export class Vegetation {
       uTime: this.windUniforms.uTime, uWind: this.windUniforms.uWind, uWindDir: this.windUniforms.uWindDir,
       uCenter: { value: new THREE.Vector2() }, uArea: { value: AREA },
       uHeight: { value: null }, uMask: { value: null }, uHalf: { value: GRID.half },
-      uDensity: { value: 1 },
+      uDensity: { value: 1 }, uPads: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uPadN: { value: 0 },
     };
     const group = new THREE.Group(); group.name = 'grass';
     const fields = [['veg/grass_clump', 11000, [0.5, 1.05], 7], ['veg/groundcover_clump', 2600, [0.6, 1.25], 9]];
@@ -546,7 +552,7 @@ export class Vegetation {
         .replace('#include <common>', `#include <common>
           attribute vec4 offset; attribute vec3 xform; attribute vec4 color;
           uniform float uTime; uniform float uWind; uniform vec2 uWindDir; uniform vec2 uCenter; uniform float uArea;
-          uniform sampler2D uHeight; uniform sampler2D uMask; uniform float uHalf; uniform float uDensity;
+          uniform sampler2D uHeight; uniform sampler2D uMask; uniform float uHalf; uniform float uDensity;${PADS}
           varying float vTint;`)
         .replace('#include <beginnormal_vertex>', `
           float gc = cos(xform.x), gs = sin(xform.x);
@@ -555,7 +561,7 @@ export class Vegetation {
           vec2 wpos = uCenter + mod(offset.xy - uCenter + uArea, uArea * 2.0) - uArea;
           vec2 huv = (wpos + uHalf) / (2.0 * uHalf);
           float ground = texture2D(uHeight, huv).r;
-          float mask = texture2D(uMask, huv).r;
+          float mask = texture2D(uMask, huv).r * pads(wpos, 1.9);
           float dist = length(wpos - uCenter);
           float fade = 1.0 - smoothstep(uArea * 0.6, uArea * 0.97, dist);
           float keep = step(offset.z, mask * uDensity) * fade;
@@ -589,6 +595,19 @@ export class Vegetation {
     return mesh;
   }
 
+  // floors: [{x, z, yaw}]. Grass and small plants under them go, and come back when a floor is taken up.
+  setFloors(list) {
+    this.floors = list; this.padT = 0; const under = new Set();
+    for (const f of list) { const c = Math.cos(f.yaw), s = Math.sin(f.yaw); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of this.nodeHash.get((Math.floor(f.x / 8) + i) + ',' + (Math.floor(f.z / 8) + j)) || []) { if (!/^(fern|bush|berry)$/.test(n.type)) continue; const x = n.x - f.x, z = n.z - f.z; if (Math.abs(x * c - z * s) < 2.1 && Math.abs(x * s + z * c) < 2.1) under.add(n); } }
+    for (const n of under) if (!n.covered) { n.covered = true; n.alive = false; n.respawnAt = Infinity; this.setNodeVisible(n, false); }
+    for (const n of this.covered || []) if (!under.has(n)) { n.covered = false; n.respawnAt = 0; }
+    this.covered = under;
+  }
+  placeFloors(cx, cz) {
+    const U = this.grassUniforms, near = this.floors.map((f) => ({ f, d: (f.x - cx) ** 2 + (f.z - cz) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 24); U.uPadN.value = near.length;
+    near.forEach(({ f }, i) => U.uPads.value[i].set(f.x, f.z, Math.cos(f.yaw), Math.sin(f.yaw)));
+  }
+
   setGrassTextures(heightTex, maskTex) {
     this.grassUniforms.uHeight.value = heightTex;
     this.grassUniforms.uMask.value = maskTex;
@@ -609,6 +628,7 @@ export class Vegetation {
     this.windUniforms.uWind.value = wind;
     this.grassUniforms.uCenter.value.set(camera.position.x, camera.position.z);
     const cx = camera.position.x, cz = camera.position.z;
+    if (this.floors) { this.padT -= dt; if (this.padT <= 0) { this.padT = 0.7; this.placeFloors(cx, cz); } }
     for (const cell of this.cells.values()) {
       const d = Math.hypot(cell.cx - cx, cell.cz - cz) - CELL * 0.7;
       const inView = d < this.viewDistance;
@@ -689,6 +709,18 @@ function fallbackFern() {
   const fr = [];
   for (let k = 0; k < 7; k++) { const f = new THREE.PlaneGeometry(0.3, 1.2); f.translate(0, 0.6, 0); f.rotateX(-0.8); f.rotateY((k / 7) * Math.PI * 2); fr.push(f); }
   return [{ geometry: mergeGeos(fr), material: std(0x4a7d2c, 0.75, 'fern leaf') }];
+}
+// scan name and its mean colour (web/assets/cc0/INDEX.json), pulled toward the island's basalt
+const SCANS = [['namaqualand_boulder_02', [0.406, 0.312, 0.224]], ['namaqualand_boulder_03', [0.429, 0.327, 0.22]], ['namaqualand_boulder_04', [0.457, 0.337, 0.226]], ['namaqualand_boulder_06', [0.46, 0.341, 0.23]], ['boulder_01', [0.442, 0.363, 0.289]]];
+function scannedRock(name, mean) {
+  const hi = bakeAssetParts('cc0/' + name), lo = hasAsset(`cc0/${name}_lod1`) ? bakeAssetParts(`cc0/${name}_lod1`) : null, box = new THREE.Box3();
+  for (const p of hi) { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox); }
+  const z = box.getSize(new THREE.Vector3()), k = 2.35 / Math.max(z.x, z.z), ky = Math.max(k, 1.15 / z.y);
+  const fit = new THREE.Matrix4().makeScale(k, ky, k).multiply(new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y - z.y * 0.08, -(box.min.z + box.max.z) / 2));
+  const mat = hi[0].material.clone(), lin = (v) => v ** 2.2, goal = [0.36, 0.315, 0.28]; mat.name = 'rock';
+  mat.color.setRGB(...goal.map((g, i) => clamp((lin(g) / lin(mean[i])) ** 0.75, 0.15, 1.6))); if (mat.map) mat.map.anisotropy = Math.max(mat.map.anisotropy, 4);
+  for (const p of [...hi, ...(lo || [])]) { p.geometry.applyMatrix4(fit); p.material = mat; }
+  return { hi, lo };
 }
 const rockMat = std(0x6b6660, 0.95, 'rock');
 function fallbackRock(seed) {

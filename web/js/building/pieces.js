@@ -14,11 +14,13 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let M = null;
 function mats() {
   if (M) return M;
+  // the multipliers bring every photo texture to the brightness of the real thing: dry timber, thatch, basalt, lime
+  const C = (r, g, b) => new THREE.Color().setRGB(r, g, b);
   M = {
-    board: photo('deck', { color: 0xc9b494, wrap: true, vary: .34, grime: .3 }), dark: photo('planks', { color: 0x9a7f5f, wrap: true, vary: .3 }), pole: photo('wood', { color: 0xbfa483, wrap: true, vary: .28 }),
-    rope: photo('burlap', { color: 0xd8c08c, scale: .5 }), thatch: photo('thatch', { color: 0xd6c08a, side: THREE.DoubleSide, normal: 1.3 }), bamboo: photo('bamboo', { color: 0xd8cba0, wrap: true, vary: .3 }),
-    stone: photo('concrete', { color: 0xfff6e6, scale: .55, normal: 1.6, vertexColors: true }), mortar: photo('plaster', { color: 0x8b8375, scale: .8 }), cloth: photo('burlap', { color: 0xb9a37a, scale: .9 }), hide: photo('canvas', { color: 0x8a6a48, scale: 1.1 }),
-    iron: photo('rust', { color: 0x9a8f88, metal: .7, rough: .8 }), coal: new THREE.MeshStandardMaterial({ color: 0x120d0a, emissive: 0xff5a14, emissiveIntensity: 2.2, roughness: 1 }),
+    board: photo('deck', { color: C(3.0, 2.4, 1.8), wrap: true, vary: .34, grime: .3 }), dark: photo('planks', { color: C(1.25, 1.3, 1.35), wrap: true, vary: .3 }), pole: photo('wood', { color: C(1.2, 1.02, .84), wrap: true, vary: .28 }),
+    rope: photo('burlap', { color: C(1.15, 1.15, 1.2), scale: .5 }), thatch: photo('thatch', { color: C(2.1, 1.75, 1.15), side: THREE.DoubleSide, normal: 1.3 }), bamboo: photo('bamboo', { color: C(1.05, 1.1, 1.05), wrap: true, vary: .3 }),
+    stone: photo('basalt', { color: C(1.53, 1.65, 1.78), scale: .62, normal: 1.25, vertexColors: true }), mortar: photo('plaster', { color: C(.46, .43, .39), scale: .8 }), cloth: photo('burlap', { color: C(.95, .95, .95), scale: .9 }), hide: photo('canvas', { color: C(.30, .17, .085), scale: 1.1 }),
+    iron: photo('rust', { color: C(1.1, 1.3, 1.9), metal: .7, rough: .8 }), coal: new THREE.MeshStandardMaterial({ color: 0x120d0a, emissive: 0xff5a14, emissiveIntensity: 2.2, roughness: 1 }),
   };
   return M;
 }
@@ -75,7 +77,7 @@ const MAKE = {
     cyl(g, .058, .058, 2.95, M.pole, 0, 2.87, -.055, 9, 0, 0, Math.PI / 2);
     if (hole && hole[2] < .1) for (const s of [-1, 1]) cyl(g, .058, .058, .84, M.pole, s * 1.05, .13, -.055, 9, 0, 0, Math.PI / 2); else cyl(g, .058, .058, 2.95, M.pole, 0, .13, -.055, 9, 0, 0, Math.PI / 2);
     if (!hole) cyl(g, .050, .050, 2.95, M.pole, 0, 1.5, -.07, 9, 0, 0, Math.PI / 2);
-    const n = 15, w = 2.76 / n; for (let i = 0; i < n; i++) { const x = -1.38 + w * (i + .5), z = .030 + (i % 2) * .008, y0 = .03 + (i * 7 % 5) * .006, y1 = 2.965 - (i * 11 % 6) * .007; const parts = hole && x + w / 2 > hole[0] + .01 && x - w / 2 < hole[1] - .01 ? [[y0, hole[2]], [hole[3], y1]] : [[y0, y1]]; for (const [a, b] of parts) if (b - a > .04) box(g, w - .008, b - a, .034, M.board, x, (a + b) / 2, z, 0, 0, ((i * 13 % 7) - 3) * .0012); }
+    const n = 15, w = 2.76 / n; for (let i = 0; i < n; i++) { const x = -1.38 + w * (i + .5), z = .030 + (i % 2) * .008, y0 = -.075 + (i * 7 % 5) * .006, y1 = 2.92 - (i * 11 % 6) * .007; const parts = hole && x + w / 2 > hole[0] + .01 && x - w / 2 < hole[1] - .01 ? [[y0, hole[2]], [hole[3], y1]] : [[y0, y1]]; for (const [a, b] of parts) if (b - a > .04) box(g, w - .008, b - a, .034, M.board, x, (a + b) / 2, z, 0, 0, ((i * 13 % 7) - 3) * .0012); }
     if (hole) { const [a, b, c, d] = hole; for (const x of [a - .045, b + .045]) box(g, .09, (c > .1 ? d - c + .18 : d + .09), .13, M.dark, x, c > .1 ? (c + d) / 2 : (d + .09) / 2, 0); box(g, b - a + .18, .10, .14, M.dark, (a + b) / 2, d + .045, 0); if (c > .1) box(g, b - a + .30, .06, .24, M.dark, (a + b) / 2, c - .02, .03); }
   },
   doorway(g, tier) { MAKE.wall(g, tier, { hole: [-.58, .58, 0, 2.2], seed: 3 }); },
@@ -96,6 +98,11 @@ const MAKE = {
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(ix); q.computeVertexNormals(); g.add(new THREE.Mesh(q, M.thatch));
     }
     for (const x of [-1.36, 1.36]) for (const t of [.06, .97]) { const p = up(x, t, .03); lash(g, p.x, p.y, p.z, .058, 'x'); }
+  },
+  // boards that close the triangle between a wall and the roof; the builder adds them by itself (x = 0, rising towards +z)
+  gable(g) {
+    const n = 15, w = 2.94 / n, top = (z) => -.18 + (z + 1.85) / 3.35 * 1.9 - .02; for (let i = 0; i < n; i++) { const z = -1.47 + w * (i + .5), h = top(z - w / 2); if (h < .05) continue; const q = new THREE.BoxGeometry(.030, h + .07, w - .008), p = q.attributes.position; for (let k = 0; k < p.count; k++) { const up = p.getY(k) > 0; p.setY(k, p.getY(k) + (h - .07) / 2 + (up ? (p.getZ(k) + w / 2) / 3.35 * 1.9 : 0)); } q.computeVertexNormals(); const m = new THREE.Mesh(q, M.board); m.position.set((i % 2) * .008, 0, z); g.add(m); }
+    strut(g, V(-.05, .0, -1.44), V(-.05, .0, 1.5), .045, M.pole, 8); strut(g, V(-.05, .10, .55), V(-.05, 1.38, .55), .040, M.pole, 8);
   },
   stairs(g) { const n = 11; for (const x of [-1.2, 1.2]) { const a = V(x, -.02, -1.45), b = V(x, 2.90, 1.46); _beam(g, a, b, .065, .24); } for (let i = 0; i < n; i++) { const y = (i + 1) * 3 / n, z = -1.5 + (i + .5) * 3 / n; box(g, 2.52, .045, .30, M.board, 0, y - .0225, z); box(g, 2.34, .05, .05, M.dark, 0, y - .07, z + .09); } for (const x of [-1.2, 1.2]) cyl(g, .055, .055, 2.72, M.pole, x, 1.36, 1.38, 8); },
   railing(g) { for (const x of [-1.42, -.48, .48, 1.42]) { cyl(g, .045, .050, 1.05, M.pole, x, .525, 0, 9); lash(g, x, .98, 0, .052); } for (const y of [1.0, .58]) cyl(g, .038, .038, 3.0, M.pole, 0, y, 0, 9, 0, 0, Math.PI / 2); },

@@ -754,6 +754,8 @@
 .sui .ik-gp { display: none; }
 .sui.gp-mode .ik-kb { display: none; }
 .sui.gp-mode .ik-gp { display: contents; }
+.sui kbd.ik-kb { display: inline-flex; }
+.sui.gp-mode kbd.ik-kb { display: none; }
 .sui kbd.ik-gp { display: none; }
 .sui.gp-mode kbd.ik-gp { display: inline-flex; }
 /* the footer rows lay out their own spans; keep the switch above them */

@@ -177,9 +177,7 @@ export class Interact {
     const mesh = this.makeCampfireMesh();
     mesh.position.copy(pos);
     G.scene.add(mesh);
-    const light = new THREE.PointLight(0xff8a3a, 40, 16, 1.6);
-    light.position.set(pos.x, pos.y + 0.8, pos.z);
-    G.scene.add(light);
+    const light = G.fires.add(new THREE.Vector3(pos.x, pos.y + 0.75, pos.z));
     const emitter = G.fx.addEmitter('campfire', pos.clone());
     const loop = G.audio.startLoop('campfire', { position: pos.clone(), volume: 0.7 });
     const cf = { pos: pos.clone(), light, emitter, loop, mesh, playerBuilt };
@@ -234,7 +232,6 @@ export class Interact {
         it.glint.material.opacity = 0.35 + 0.35 * Math.sin(time * 3 + it.mesh.position.x);
       }
     }
-    for (const c of this.campfires) c.light.intensity = 36 + Math.sin(time * 11 + c.pos.x) * 5 + Math.sin(time * 23) * 3;
   }
 
   serializeTaken() { return [...this.taken]; }

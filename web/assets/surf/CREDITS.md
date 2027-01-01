@@ -21,3 +21,4 @@ GitHub mirror and shrunk for the game by `tools/textures/surfaces.py`. Attributi
 | burlap | [Hessian 230](https://polyhaven.com/a/hessian_230) |
 | thatch | [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) |
 | bamboo | [Bamboo Wall](https://polyhaven.com/a/bamboo_wall) |
+| basalt | [Rock Face 04](https://polyhaven.com/a/rock_face_04) (made from `terrain/basalt_*`, greyed) |
