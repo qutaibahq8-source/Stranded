@@ -137,7 +137,7 @@ Loops: `engine` (params `rpm` 0..1, `throttle` 0..1), `campfire`, `torch`, `wate
 - `think()` runs a few times a second and picks a state; `act()` moves. `M.findPrey` chooses targets. Hunters keep their target when several enemies shoot at once.
 - Damage goes through `takeDamage(amount, from, point, kind, by)`. Kinds: `hit`, `tranq` (+46 torpor), `club` (+26 torpor, a third of the damage), `beast`, `fall`. `ai:killed` and `animal:killed` carry `agent.byBeast` when an animal did it, so they give no experience.
 - `closeSkin()` adds fine scales, pores and mud to the skin shader near the camera.
-- Animals are saved with everything that isn't default (about 18 KB for 62).
+- Animals are saved with everything that isn't default (about 27 KB for 100).
 
 ## Building (`web/js/building/`)
 

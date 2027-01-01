@@ -23,12 +23,12 @@ export class Creatures {
     for (const p of POIS) camp = Math.min(camp, Math.hypot(x - p.x, z - p.z) / p.radius);
     return { h: heightAt(x, z), slope: slopeAt(x, z), lava: Math.hypot(x - LAVA.x, z - LAVA.z) < 95, coast: coastRadius(a) - r, start: Math.hypot(x - START.x, z - START.z), camp };
   }
-  findHome(kind, R, clear = 70, awayFrom = null) {
+  findHome(kind, R, clear = 70, awayFrom = null, near = null) {
     const sp = SPECIES[kind];
     for (let i = 0; i < 900; i++) {
-      const x = (R() * 2 - 1) * LAND_EXTENT, z = (R() * 2 - 1) * LAND_EXTENT;
+      let x = (R() * 2 - 1) * LAND_EXTENT, z = (R() * 2 - 1) * LAND_EXTENT; if (near) { const a = R() * 6.283, d = near[0] + (near[1] - near[0]) * R(); x = START.x + Math.cos(a) * d; z = START.z + Math.sin(a) * d; }
       if (heightAt(x, z) < .8 || waterLevelAt(x, z) > heightAt(x, z)) continue;
-      if (!sp.habitat(this.env(x, z))) continue;
+      const E = this.env(x, z); if (near ? E.slope > .2 || E.h < 1.6 : !sp.habitat(E)) continue;
       const need = i < 600 ? clear : clear * .45;
       if (this.herds.some((h) => h.members.length && Math.hypot(h.x - x, h.z - z) < (h.kind === kind ? need * 1.6 : need * .55))) continue;
       if (awayFrom && Math.hypot(awayFrom.x - x, awayFrom.z - z) < 210) continue;
@@ -39,7 +39,7 @@ export class Creatures {
     return null;
   }
   spawnHerd(kind, R, o = {}) {
-    const sp = SPECIES[kind], at = o.at || this.findHome(kind, R, 70, o.awayFrom); if (!at) return null;
+    const sp = SPECIES[kind], at = o.at || this.findHome(kind, R, o.near ? 30 : 70, o.awayFrom, o.near); if (!at) return null;
     const herd = { kind, x: at.x, z: at.z, members: [] }, n = o.n || sp.herd[0] + Math.floor(R() * (sp.herd[1] - sp.herd[0] + 1));
     // the further from the wreck, the stronger the animals
     const far = clamp(Math.hypot(at.x - START.x, at.z - START.z) / 900, 0, 1);
@@ -52,7 +52,11 @@ export class Creatures {
     }
     this.herds.push(herd); return herd;
   }
-  populate(seed = 20261) { const R = seeded(seed); for (const k of ['rex', 'bronto', 'trike', 'para', 'raptor', 'ptera', 'dodo']) for (let i = 0; i < SPECIES[k].groups; i++) this.spawnHerd(k, R); }
+  populate(seed = 20261) {
+    const R = seeded(seed);
+    // gentle company within sight of the beach, before anything with teeth
+    for (const [k, near] of [['dodo', [45, 110]], ['dodo', [70, 150]], ['para', [110, 190]]]) this.spawnHerd(k, R, { near });
+    for (const k of ['rex', 'bronto', 'trike', 'para', 'raptor', 'ptera', 'dodo']) for (let i = 0; i < SPECIES[k].groups; i++) this.spawnHerd(k, R); }
   clear() { if (this.rider) this.dismount(true); for (const d of this.list) this.remove(d); this.list = []; this.herds = []; this.enemy = null; this.look = null; }
   remove(d) { this.G.scene.remove(d.root); d.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh && o.material && !o.userData.shared) o.material.dispose(); }); d.removed = true; }
   freshName() { const used = new Set(this.list.map((d) => d.name)); const free = TAME_NAMES.filter((n) => !used.has(n)); return free.length ? free[(rnd() * free.length) | 0] : `Friend ${used.size}`; }

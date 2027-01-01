@@ -7,7 +7,7 @@ import * as DATA from './data.js';
 import { ITEMS, POIS, PLANE_PARTS, OBJECTIVES, WORLD, DEFAULT_SETTINGS, QUALITY_PRESETS, DIFFICULTIES } from './data.js';
 import { createUI } from './ui/ui.js';
 import { AudioEngine } from './audio.js';
-import { loadAssets, setMaxAnisotropy, getAssetSource } from './assets.js';
+import { loadAssets, setMaxAnisotropy, setTextureLimit, getAssetSource } from './assets.js';
 import { loadSurfaces, dressModels } from './world/surfaces.js';
 import { dressPlane } from './planeskin.js';
 import { heightAt, normalAt, waterLevelAt, surfaceAt, regionAt, LAVA, GRID } from './world/heightfield.js';
@@ -313,6 +313,7 @@ bus.on('ui:resetSettings', () => { applySettings({ ...DEFAULT_SETTINGS, difficul
 async function boot() {
   const prog = (a, b) => (p, label) => ui.setLoading(a + (b - a) * clamp(p || 0, 0, 1), label);
   setMaxAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  setTextureLimit(G.settings.quality);
   await loadAssets((p, label) => prog(0.03, 0.38)(p, `Loading ${label}`));
   await loadSurfaces((p) => prog(0.38, 0.4)(p, 'Loading timber, tin and canvas'), Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   dressModels();

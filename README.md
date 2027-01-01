@@ -41,7 +41,7 @@ With a controller: left stick moves (click it to sprint), right stick looks, **A
 
 The D-pad's right side manages a tame animal (again for follow and stay). While riding, **LB** changes the view and **X** gets down.
 
-**Animals:** seven prehistoric species live on the island, 60 or so animals at a time.
+**Animals:** seven prehistoric species live on the island, about 100 animals at a time.
 
 | Animal | Nature | Eats | Ride it |
 | --- | --- | --- | --- |

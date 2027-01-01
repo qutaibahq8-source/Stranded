@@ -10,6 +10,19 @@ export const MANIFEST_DATA = MANIFEST;
 const cache = new Map();
 let maxAniso = 8;
 export function setMaxAnisotropy(n) { maxAniso = n || 8; }
+// Low and Medium quality keep the models' textures smaller: it saves several hundred MB of video memory. Read once, while loading.
+let maxTexture = Infinity;
+export function setTextureLimit(quality) { maxTexture = { low: 512, medium: 1024 }[quality] || Infinity; }
+async function shrink(root) {
+  if (maxTexture === Infinity) return; const todo = new Set();
+  root.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m?.[k]?.image?.width > maxTexture) todo.add(m[k]); });
+  const done = new Map();
+  for (const t of todo) {
+    const im = t.image, w = maxTexture, h = Math.max(1, Math.round(im.height * w / im.width));
+    try { if (!done.has(im)) done.set(im, await createImageBitmap(im, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.image = done.get(im); t.needsUpdate = true; } catch { /* keep the full size */ }
+  }
+  for (const im of done.keys()) im.close?.();
+}
 
 // The artifact host doesn't serve .glb files, so its build ships each model as base64 text (`name.glb.b64.txt`)
 // and sets window.__STRANDED_WRAP. Decoding gives back the same bytes.
@@ -83,7 +96,7 @@ export async function loadAssets(onProgress) {
         const gltf = await new Promise((resolve, reject) => loader.parse(buf, base, resolve, reject));
         const root = gltf.scene;
         root.userData.animations = gltf.animations || [];
-        prepare(root);
+        prepare(root); await shrink(root);
         cache.set(it.name, root);
       } catch (e) {
         console.warn('[assets] failed to load', it.name, e);

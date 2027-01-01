@@ -259,7 +259,7 @@ export const ACTIONS = {
   roar: { hit: .4, dur: (r) => ({ rex: 3.0, bronto: 3.2, trike: 2.2, raptor: 1.6, para: 2.2 }[r.name] || 1.2), pose(A, k, r) {
     const on = ss(.10, .28, k) * (1 - ss(.80, 1, k)), sh = Math.sin(k * (big(r) ? 95 : 70)) * .018 * on;
     const up = r.name === 'rex' ? .30 : r.name === 'para' || r.name === 'bronto' ? -.42 : -.22;
-    A.n1 = K(k, [[0, 0], [.12, -.18], [.30, up * .6], [.80, up * .5], [1, 0]]); A.n2 = up * .4 * on; A.h = (r.name === 'rex' ? -.30 : -.10) * on + sh; A.jaw = on * (.92 + sh * 3); A.hy = Math.sin(k * 9) * .10 * on; A.ny = Math.sin(k * 5) * .18 * on;
+    A.n1 = K(k, [[0, 0], [.12, -.18], [.30, up * .6], [.80, up * .5], [1, 0]]); A.n2 = up * .4 * on; A.h = (r.name === 'rex' ? -.30 : -.10) * on + sh; A.jaw = on * (r.biter ? .92 + sh * 3 : .34 + sh * 1.5); A.hy = Math.sin(k * 9) * .10 * on; A.ny = Math.sin(k * 5) * .18 * on;
     A.hipX = (r.name === 'rex' ? .13 : .04) * on; A.hipY = -.05 * on; A.tailX = .05 * on; A.arm = -.35 * on;
   } },
   flinch: { hit: 1, dur: () => .45, pose(A, k, r) { const e = Math.sin(Math.PI * Math.min(1, k * 1.2)) * (big(r) ? .5 : 1); A.n1 = -.18 * e; A.ny = .30 * e * r.side; A.hy = .22 * e * r.side; A.jaw = .45 * e; A.hipX = -.07 * e; } },
