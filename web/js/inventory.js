@@ -2,12 +2,14 @@
 import { ITEMS, RECIPES, INVENTORY_SLOTS } from './data.js';
 
 export class Inventory {
-  constructor(bus) {
-    this.bus = bus;
-    this.slots = new Array(INVENTORY_SLOTS).fill(null);
+  // The player's own bag by default; animals and storage chests use the same class with another size and event.
+  constructor(bus, size = INVENTORY_SLOTS, event = 'inv:changed') {
+    this.bus = bus; this.size = size; this.event = event;
+    this.slots = new Array(size).fill(null);
   }
 
-  changed() { this.bus.emit('inv:changed', this); }
+  changed() { this.bus.emit(this.event, this); }
+  get weight() { let w = 0; for (const s of this.slots) if (s) w += s.count * (ITEMS[s.id]?.weight ?? 0.5); return w; }
 
   count(id) { let n = 0; for (const s of this.slots) if (s && s.id === id) n += s.count; return n; }
   has(cost) { for (const [id, n] of Object.entries(cost)) if (this.count(id) < n) return false; return true; }
@@ -34,7 +36,7 @@ export class Inventory {
     }
     // prefer hotbar slots for tools/weapons, back slots for resources
     const prefersHotbar = !!(def.equip || def.consumable || def.placeable);
-    const order = prefersHotbar ? [...this.slots.keys()] : [...this.slots.keys()].slice(6).concat([0, 1, 2, 3, 4, 5]);
+    const order = prefersHotbar || this.event !== 'inv:changed' ? [...this.slots.keys()] : [...this.slots.keys()].slice(6).concat([0, 1, 2, 3, 4, 5]);
     for (const i of order) {
       if (!left) break;
       if (!this.slots[i]) { const k = Math.min(def.stack, left); this.slots[i] = this.makeStack(id, k); if (extra) Object.assign(this.slots[i], extra); left -= k; }
@@ -97,5 +99,5 @@ export class Inventory {
   }
 
   serialize() { return this.slots.map((s) => (s ? { ...s } : null)); }
-  load(arr) { this.slots = new Array(INVENTORY_SLOTS).fill(null); (arr || []).forEach((s, i) => { if (s && ITEMS[s.id] && i < INVENTORY_SLOTS) this.slots[i] = { ...s }; }); this.changed(); }
+  load(arr) { this.slots = new Array(this.size).fill(null); (arr || []).forEach((s, i) => { if (s && ITEMS[s.id] && i < this.size) this.slots[i] = { ...s }; }); this.changed(); }
 }

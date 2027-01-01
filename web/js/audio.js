@@ -706,6 +706,105 @@ const SOUNDS = {
     return tt - t + 0.05;
   } },
 
+  // ---------------- prehistoric animals ----------------
+  // Big throats are several detuned, growling voices an octave or two below speech with a long breath over them.
+  rex_roar: { vol: 1.5, send: 0.6, dist: 420, fn(v, t, p) {
+    p *= rand(0.94, 1.06); const d = 2.5;
+    v.vocal(t, { f0: 62 * p, fm: 118 * p, f1: 44 * p, dur: d, vowel: 'a', formant: 0.62, g: 0.75, breath: 0.30, rough: rand(23, 29), a: 0.10, r: 1.0 });
+    v.vocal(t + 0.03, { f0: 93 * p, fm: 171 * p, f1: 60 * p, dur: d * 0.92, vowel: 'o', formant: 0.5, g: 0.55, breath: 0.1, rough: rand(31, 38), a: 0.14, r: 1.0 });
+    v.vocal(t + 0.10, { f0: 236 * p, fm: 410 * p, f1: 150 * p, dur: d * 0.62, vowel: 'e', formant: 0.8, g: 0.16, breath: 0.2, rough: 47, a: 0.12, r: 0.7 });
+    v.burst(t, { kind: 'brown', ft: 'lowpass', f: 180, f2: 620, sweep: 0.7, a: 0.15, h: 0.9, d: 1.5, g: 0.75, shape: 3 });
+    v.burst(t + 0.1, { kind: 'pink', ft: 'bandpass', f: 700, f2: 340, sweep: 2, q: 0.6, a: 0.2, h: 0.7, d: 1.3, g: 0.30 });
+    return d + 0.5;
+  } },
+  rex_growl: { vol: 1.3, send: 0.3, dist: 110, fn(v, t, p) {
+    p *= rand(0.9, 1.08); const d = rand(1.2, 1.9);
+    v.vocal(t, { f0: 38 * p, fm: 46 * p, f1: 33 * p, dur: d, vowel: 'o', formant: 0.55, g: 0.7, breath: 0.35, rough: rand(15, 21), a: 0.25, r: 0.6 });
+    v.burst(t, { kind: 'brown', ft: 'lowpass', f: 210, a: 0.25, h: d * 0.4, d: d * 0.6, g: 0.5 });
+    return d + 0.3;
+  } },
+  raptor_call: { vol: 1.2, send: 0.5, dist: 220, fn(v, t, p) {
+    p *= rand(0.92, 1.1);
+    v.vocal(t, { f0: 300 * p, fm: 760 * p, f1: 420 * p, dur: 0.62, vowel: 'e', formant: 1.15, g: 0.34, breath: 0.22, rough: rand(58, 72), a: 0.04, r: 0.22 });
+    v.vocal(t + 0.62, { f0: 520 * p, fm: 690 * p, f1: 240 * p, dur: 0.5, vowel: 'a', formant: 1.05, g: 0.28, breath: 0.25, rough: rand(44, 58), a: 0.03, r: 0.28 });
+    return 1.3;
+  } },
+  raptor_chirp: { send: 0.25, dist: 70, fn(v, t, p) {
+    const n = 2 + ((Math.random() * 4) | 0); let tt = t;
+    for (let i = 0; i < n; i++) { const f = rand(460, 640) * p; v.vocal(tt, { f0: f, fm: f * 1.35, f1: f * 0.8, dur: 0.08, vowel: 'i', formant: 1.1, g: 0.26, breath: 0.15, rough: 80, a: 0.006, r: 0.04 }); tt += rand(0.09, 0.17); }
+    return tt - t + 0.2;
+  } },
+  raptor_snarl: { vol: 1.2, send: 0.2, dist: 60, fn(v, t, p) {
+    p *= rand(0.9, 1.1);
+    v.vocal(t, { f0: 150 * p, fm: 240 * p, f1: 120 * p, dur: 0.48, vowel: 'a', formant: 0.95, g: 0.42, breath: 0.5, rough: rand(36, 48), a: 0.03, r: 0.2 });
+    v.burst(t, { ft: 'bandpass', f: 1500 * p, f2: 900, sweep: 0.4, q: 0.8, a: 0.04, d: 0.4, g: 0.14 });
+    return 0.7;
+  } },
+  trike_bellow: { vol: 1.3, send: 0.45, dist: 190, fn(v, t, p) {
+    p *= rand(0.92, 1.08); const d = 1.5;
+    v.vocal(t, { f0: 74 * p, fm: 104 * p, f1: 58 * p, dur: d, vowel: 'o', formant: 0.62, g: 0.7, breath: 0.2, rough: rand(26, 33), a: 0.12, r: 0.5 });
+    v.vocal(t + 0.05, { f0: 150 * p, fm: 210 * p, f1: 112 * p, dur: d * 0.8, vowel: 'u', formant: 0.7, g: 0.3, a: 0.12, r: 0.5 });
+    return d + 0.4;
+  } },
+  // the crest is a resonating tube: a hollow two-note trombone
+  para_horn: { vol: 1.2, send: 0.7, dist: 420, fn(v, t, p) {
+    p *= rand(0.95, 1.05);
+    for (const [dt, f, d, g] of [[0, 98, 0.9, 0.4], [0.85, 131, 1.6, 0.5]]) {
+      v.tone(t + dt, { type: 'sawtooth', f: f * p * 0.94, f2: f * p, glide: 0.25, a: 0.16, h: d * 0.5, d: d * 0.5, g: g * 0.5, ft: 'lowpass', ff: 560, q: 3.2, vib: [4.6, 1.6] });
+      v.tone(t + dt, { type: 'triangle', f: f * 2 * p, a: 0.2, h: d * 0.4, d: d * 0.5, g: g * 0.35, vib: [4.6, 3] });
+      v.tone(t + dt, { type: 'sine', f: f * 3.01 * p, a: 0.25, h: d * 0.3, d: d * 0.5, g: g * 0.12 });
+    }
+    v.burst(t, { kind: 'pink', ft: 'bandpass', f: 420, q: 1.5, a: 0.2, h: 1.0, d: 1.0, g: 0.07 });
+    return 2.8;
+  } },
+  bronto_moan: { vol: 1.5, send: 0.8, dist: 600, fn(v, t, p) {
+    p *= rand(0.94, 1.06); const d = 3.4;
+    v.vocal(t, { f0: 46 * p, fm: 71 * p, f1: 39 * p, dur: d, vowel: 'u', formant: 0.6, g: 0.8, breath: 0.12, a: 0.5, r: 1.3 });
+    v.tone(t, { type: 'sine', f: 92 * p, f2: 70 * p, a: 0.6, h: 1.1, d: 1.7, g: 0.5, vib: [3.1, 2] });
+    v.tone(t + 0.3, { type: 'triangle', f: 184 * p, f2: 150 * p, a: 0.6, h: 0.6, d: 1.8, g: 0.14, vib: [3.1, 4] });
+    return d + 0.5;
+  } },
+  ptera_screech: { vol: 1.1, send: 0.6, dist: 320, fn(v, t, p) {
+    p *= rand(0.92, 1.1); const n = chance(0.5) ? 2 : 1;
+    for (let i = 0; i < n; i++) v.vocal(t + i * 0.55, { f0: 560 * p, fm: 1180 * p, f1: 640 * p, dur: 0.5, vowel: 'i', formant: 1.3, g: 0.26, breath: 0.3, rough: rand(66, 88), a: 0.03, r: 0.25 });
+    return 0.6 * n + 0.3;
+  } },
+  dodo_coo: { send: 0.15, dist: 45, fn(v, t, p) {
+    p *= rand(0.9, 1.15); let tt = t; const n = 2 + ((Math.random() * 2) | 0);
+    for (let i = 0; i < n; i++) { v.vocal(tt, { f0: 250 * p, fm: 330 * p, f1: 215 * p, dur: 0.22, vowel: 'u', formant: 0.95, g: 0.34, breath: 0.06, a: 0.03, r: 0.1 }); tt += rand(0.24, 0.34); }
+    return tt - t + 0.2;
+  } },
+  dodo_squawk: { vol: 1.1, send: 0.15, dist: 60, fn(v, t, p) {
+    p *= rand(0.9, 1.15);
+    v.vocal(t, { f0: 420 * p, fm: 700 * p, f1: 330 * p, dur: 0.34, vowel: 'a', formant: 1.2, g: 0.34, breath: 0.2, rough: 70, a: 0.01, r: 0.14 });
+    return 0.5;
+  } },
+  dino_step: { vol: 1.5, send: 0.2, dist: 130, fn(v, t, p) {
+    v.tone(t, { type: 'sine', f: 58 * p, f2: 27, glide: 0.18, a: 0.004, d: 0.34, g: 0.95 });
+    v.burst(t, { kind: 'brown', ft: 'lowpass', f: 260 * p, f2: 70, sweep: 0.3, a: 0.004, d: 0.30, g: 0.8 });
+    v.burst(t + 0.02, { kind: 'pink', ft: 'bandpass', f: 900, q: 0.7, a: 0.01, d: 0.16, g: 0.07 });
+    return 0.5;
+  } },
+  jaw_snap: { vol: 1.3, send: 0.1, dist: 45, fn(v, t, p) {
+    v.burst(t, { ft: 'bandpass', f: 1150 * p, q: 1.2, a: 0.001, d: 0.045, g: 0.8 });
+    v.burst(t, { kind: 'brown', ft: 'lowpass', f: 420 * p, a: 0.001, d: 0.09, g: 0.7 });
+    return 0.2;
+  } },
+  wing_beat: { send: 0.1, dist: 55, fn(v, t, p) {
+    v.burst(t, { kind: 'pink', ft: 'bandpass', f: 260 * p, f2: 620 * p, sweep: 0.16, q: 0.7, a: 0.06, d: 0.2, g: 0.5 });
+    return 0.35;
+  } },
+  whistle: { vol: 1.5, send: 0.35, dist: 60, fn(v, t, p) {
+    v.tone(t, { type: 'sine', f: 1500 * p, f2: 2350 * p, glide: 0.16, a: 0.02, h: 0.08, d: 0.12, g: 0.16 });
+    v.tone(t + 0.24, { type: 'sine', f: 2300 * p, f2: 1750 * p, glide: 0.2, a: 0.02, h: 0.06, d: 0.2, g: 0.15 });
+    v.burst(t, { ft: 'highpass', f: 3500, a: 0.03, h: 0.2, d: 0.15, g: 0.015 });
+    return 0.7;
+  } },
+  level_up: { vol: 1.1, send: 0.5, fn(v, t) {
+    [392, 523.25, 659.25, 784].forEach((f, i) => { v.tone(t + i * 0.085, { type: 'triangle', f, a: 0.008, h: 0.05, d: 0.6, g: 0.22 }); v.tone(t + i * 0.085, { type: 'sine', f: f * 2, a: 0.008, d: 0.5, g: 0.07 }); });
+    return 1.3;
+  } },
+
   // ---------------- fire & engine ----------------
   fire_ignite: { send: 0.2, dist: 20, fn(v, t, p) {
     v.burst(t, { kind: 'brown', ft: 'lowpass', f: 200 * p, f2: 1800 * p, sweep: 0.4, a: 0.05, d: 0.7, g: 0.75 });

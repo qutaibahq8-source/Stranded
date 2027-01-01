@@ -15,6 +15,50 @@ export class CollisionWorld {
     this.circles = new Map(); // coarse key -> [{x,z,r,y0,y1,ref}]
     this.circleCell = 8;
     this.dynamic = []; // movable colliders: { x, z, r, y0, y1 }
+    this.boxes = [];   // what the player builds: turned boxes and ramps that can be taken away again
+    this.boxHash = new Map();
+  }
+
+  // A box turned by yaw about the vertical. ramp: its top rises from y0 at local -z to y1 at +z. solid: blocks walking.
+  addBox({ x, z, yaw = 0, hx, hz, y0, y1, ramp = false, solid = true, walkable = true, ref = null, thick = 0.2 }) {
+    const b = { x, z, yaw, c: Math.cos(yaw), s: Math.sin(yaw), hx, hz, y0, y1, ramp, solid, walkable, ref, thick, active: true, R: Math.hypot(hx, hz, (y1 - y0) / 2) + 0.05, keys: [] };
+    const r = Math.hypot(hx, hz) + 0.6;
+    for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) { const k = key(i, j); if (!this.boxHash.has(k)) this.boxHash.set(k, []); this.boxHash.get(k).push(b); b.keys.push(k); }
+    this.boxes.push(b);
+    return b;
+  }
+  removeBox(b) {
+    for (const k of b.keys) { const l = this.boxHash.get(k), i = l ? l.indexOf(b) : -1; if (i >= 0) l.splice(i, 1); if (l && !l.length) this.boxHash.delete(k); }
+    const i = this.boxes.indexOf(b); if (i >= 0) this.boxes.splice(i, 1);
+  }
+  _boxes(x, z) { return this.boxes.length ? this.boxHash.get(key(Math.floor(x / 4), Math.floor(z / 4))) : null; }
+  // height of the top of box b at (x, z), or null beside it
+  _top(b, x, z, grow = 0) {
+    const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
+    if (Math.abs(lx) > b.hx + grow || Math.abs(lz) > b.hz + grow) return null;
+    return b.ramp ? b.y0 + (b.y1 - b.y0) * Math.min(1, Math.max(0, (lz + b.hz) / (2 * b.hz))) : b.y1;
+  }
+  // first box on a ray: { t, box } or null
+  rayBoxes(from, dir, maxDist, skip = null) {
+    let best = null, bt = maxDist;
+    for (const b of this.boxes) {
+      if (!b.active || b === skip) continue;
+      const my = (b.y0 + b.y1) / 2, px = b.x - from.x, py = my - from.y, pz = b.z - from.z, t = Math.max(0, Math.min(maxDist, px * dir.x + py * dir.y + pz * dir.z));
+      if ((px - dir.x * t) ** 2 + (py - dir.y * t) ** 2 + (pz - dir.z * t) ** 2 > b.R * b.R) continue;
+      const ox = -px * b.c + pz * b.s, oz = -px * b.s - pz * b.c, dx = dir.x * b.c - dir.z * b.s, dz = dir.x * b.s + dir.z * b.c;
+      if (b.ramp) { // walk along it: the sheet of a roof or a flight of stairs
+        for (let q = Math.max(0, t - b.R); q < Math.min(bt, t + b.R); q += 0.06) { const lx = ox + dx * q, lz = oz + dz * q; if (Math.abs(lx) > b.hx || Math.abs(lz) > b.hz) continue; const y = from.y + dir.y * q, top = b.y0 + (b.y1 - b.y0) * (lz + b.hz) / (2 * b.hz); if (y <= top && y >= top - b.thick) { bt = q; best = b; break; } }
+        continue;
+      }
+      let lo = 0, hi = bt, ok = true;
+      for (const [o, d, a, c] of [[ox, dx, -b.hx, b.hx], [from.y, dir.y, b.y0, b.y1], [oz, dz, -b.hz, b.hz]]) {
+        if (Math.abs(d) < 1e-7) { if (o < a || o > c) { ok = false; break; } continue; }
+        let t0 = (a - o) / d, t1 = (c - o) / d; if (t0 > t1) { const q = t0; t0 = t1; t1 = q; }
+        lo = Math.max(lo, t0); hi = Math.min(hi, t1); if (lo > hi) { ok = false; break; }
+      }
+      if (ok && lo < bt) { bt = lo; best = b; }
+    }
+    return best ? { t: bt, box: best } : null;
   }
 
   _cell(i, j, create) {
@@ -116,10 +160,14 @@ export class CollisionWorld {
     let g = heightAt(x, z);
     const c = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (c) for (const f of c.floors) if (f <= feetY + step && f > g) g = f;
+    const bx = this._boxes(x, z);
+    if (bx) for (const b of bx) { if (!b.active || !b.walkable) continue; const t = this._top(b, x, z); if (t != null && t <= feetY + step && t > g) g = t; }
     return g;
   }
   // Is there a structure floor directly under the point (for footstep surface sounds)?
   onStructure(x, z, feetY) {
+    const bx = this._boxes(x, z);
+    if (bx) for (const b of bx) { const t = b.active && b.walkable ? this._top(b, x, z) : null; if (t != null && Math.abs(t - feetY) < 0.3) return true; }
     const c = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!c) return false;
     return c.floors.some((f) => Math.abs(f - feetY) < 0.3);
@@ -170,12 +218,24 @@ export class CollisionWorld {
       const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = r + c.r;
       if (d < m && d > 1e-5) { pos.x += (dx / d) * (m - d); pos.z += (dz / d) * (m - d); hit = true; }
     }
+    // built walls: out through the nearest face
+    const bx = this._boxes(pos.x, pos.z);
+    if (bx) for (const b of bx) {
+      if (!b.active || !b.solid || b.ramp || b.y1 < y0 || b.y0 > y1) continue;
+      const dx = pos.x - b.x, dz = pos.z - b.z; let lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
+      const qx = Math.max(-b.hx, Math.min(b.hx, lx)), qz = Math.max(-b.hz, Math.min(b.hz, lz)), ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez);
+      if (d >= r) continue;
+      if (d > 1e-5) { lx = qx + ex / d * r; lz = qz + ez / d * r; }
+      else if (b.hx - Math.abs(lx) < b.hz - Math.abs(lz)) lx = Math.sign(lx || 1) * (b.hx + r); else lz = Math.sign(lz || 1) * (b.hz + r);
+      pos.x = b.x + lx * b.c + lz * b.s; pos.z = b.z - lx * b.s + lz * b.c; hit = true;
+    }
     return hit;
   }
 
   // Is the segment blocked by terrain, walls or circles? Returns hit distance or -1.
   raycast(from, dir, maxDist, { terrain = true, walls = true, circles = true, step = 0.3 } = {}) {
-    const steps = Math.ceil(maxDist / step);
+    const bh = walls && this.boxes.length ? this.rayBoxes(from, dir, maxDist) : null, bt = bh ? bh.t : -1;
+    const steps = Math.ceil((bh ? bt : maxDist) / step);
     let px = from.x, py = from.y, pz = from.z;
     for (let s = 1; s <= steps; s++) {
       const t = s * step;
@@ -197,6 +257,6 @@ export class CollisionWorld {
         }
       }
     }
-    return -1;
+    return bt;
   }
 }
