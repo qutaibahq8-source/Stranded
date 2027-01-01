@@ -375,13 +375,13 @@ export const LOADING_TIPS = [
   'Set fish traps in knee-deep water and come back later. They keep fishing while you work.',
   'A spear takes fish in the shallows. Move slowly: a running shadow sends the school flying.',
   'Giant trevally hunt the reef pass. Bring bait and patience.',
-  'Knock an animal out with a club or tranquilizer arrows, then feed it until it trusts you.',
+  'Knock an animal out with a club or sedative arrows, then feed it until it trusts you.',
   'A sleeping animal wakes if its torpor runs out. Keep sedating it while it eats.',
   'Spend level points and learn blueprints in the level panel. A saddle needs a blueprint too.',
   'Smugglers fear a tyrannosaur as much as you do. Lead one to their camp and stand well back.',
   'Lay a foundation first, then walls, a roof and a door. Sleep in a bed to skip the night.',
   'Stone walls stop teeth that timber does not.',
-  'Dark red boulders hold iron ore. Smelt it in a forge.',
+  'Rust-red boulders in the highlands hold iron ore. Smelt it in a forge.',
 ];
 
 // Follows the voice set in use (tools/voice/use.mjs). ElevenLabs' free plan asks for this credit wherever its voices are heard.

@@ -24,9 +24,16 @@ stranded/
     desktop.js              Desktop-only hooks (file saves, achievements, quit); no-op in a browser
     input.js                Keyboard and mouse, plus the analog and virtual-key channels the gamepad feeds
     gamepad.js              Standard-mapping gamepads: play, flight and menu mappings, rumble, prompt switching
+    survive.js              Ties together animals, levels, bases, ore and their panels (G.survival)
+    progress.js             Experience, levels, stat points, blueprints, carry weight (G.progress)
+    dinos/                  species.js (numbers), rig.js (procedural animation), dino.js (one animal), index.js (all of them: G.dinos), saddle.js
+    building/               pieces.js (models, colliders, strength), index.js (placing, snapping, support, chests, doors: G.building)
+    ui/survival.js          The animal, level and chest panels
     post.js                 Post chain; ends with the resample pass (supersample or upscale + RCAS sharpening)
     ...                     world/, player, ai, plane, cutscene, fx, etc.
   web/fonts/                UI fonts (OFL) for the offline desktop build
+  blender/dino_core.py      Mesh, UV, skin-relief and glTF tools for the animals; dino_species.py sculpts and paints each one
+  tools/dino/lod.mjs        Adds the distance meshes to web/assets/dino/*.glb (run after dino_species.py)
   tools/voice/              make_voice.py voices the script; takes/ holds recordings that replace a line
   tools/build.mjs           Bundles everything into dist/ (browser), dist-artifact/ and dist-desktop/
   desktop/                  Electron shell (main.js, preload.js), electron-builder config, Steam/Epic guides
@@ -121,6 +128,23 @@ Loops: `engine` (params `rpm` 0..1, `throttle` 0..1), `campfire`, `torch`, `wate
 - The scene is capped at 7680 × 4320 and the GPU's largest texture. `G.render` also holds `w`, `h`, `outW`, `outH` and the scale in effect.
 - `ResamplePass` is always last: a 4-tap box filter for supersampling, Catmull-Rom with anti-ringing for upscaling, then RCAS (FidelityFX, MIT) sharpening at display size. At native scale with sharpening off it is disabled.
 - Dynamic resolution (`updateDynamicRes`) steps the scale in 0.05s once a second and only while GPU-bound. GPU time comes from `EXT_disjoint_timer_query_webgl2` when present.
+
+## Animals (`web/js/dinos/`)
+
+- `SPECIES` in `species.js` holds every number: health, damage, torpor, speeds, food, loot, saddle, herd sizes and view distance (`lod` is where the lighter meshes start).
+- A `.glb` has one skin, one horn-and-claw mesh and one eye mesh, plus `<name>_lod1` and `_lod2`, which reuse the same vertices. All joints have a zero rest rotation; +z is forward. `DinoRig` animates by code (gait, balance, look, graze, bite, roar, sleep, flight) and plants the feet on the terrain.
+- An animal's yaw points along (+sin, +cos), the player's along (-sin, -cos): a mount's yaw is the player's yaw + PI.
+- `think()` runs a few times a second and picks a state; `act()` moves. `M.findPrey` chooses targets. Hunters keep their target when several enemies shoot at once.
+- Damage goes through `takeDamage(amount, from, point, kind, by)`. Kinds: `hit`, `tranq` (+46 torpor), `club` (+26 torpor, a third of the damage), `beast`, `fall`. `ai:killed` and `animal:killed` carry `agent.byBeast` when an animal did it, so they give no experience.
+- `closeSkin()` adds fine scales, pores and mud to the skin shader near the camera.
+- Animals are saved with everything that isn't default (about 18 KB for 62).
+
+## Building (`web/js/building/`)
+
+- The grid is 3 m (`S`) by 3 m high (`H`). `PIECES` gives each piece's kind (`cell`, `edge`, `roof`, `door`, `free`), strength and colliders. Every copy of a piece is one instance of a shared model.
+- `planned` is the piece in the hand, with `ok` and a reason when it can't go there. Nothing can be built at a named place or beside the plane.
+- Gables under a roof and the grass cleared from foundations are worked out from the list of pieces; they aren't saved.
+- Masonry keeps its per-stone shade in the `color` attribute; `bake()` keeps it only for materials with `vertexColors`.
 
 ## Gamepad (`web/js/gamepad.js`)
 

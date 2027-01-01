@@ -391,7 +391,7 @@ export class Weapons {
     const G = this.G, S = this.stats;
     if (input.pressed('KeyR')) {
       const other = this.arrowId() === 'arrow' ? 'tranq_arrow' : 'arrow';
-      if (G.inventory.count(other)) { this.arrowKind = other; G.audio.play('ui_hover'); G.ui.notify(`${ITEMS[other].name}s ready`, 'info', other); } else G.ui.notify(other === 'tranq_arrow' ? 'You have no tranquilliser arrows' : 'You have no plain arrows', 'info');
+      if (G.inventory.count(other)) { this.arrowKind = other; G.audio.play('ui_hover'); G.ui.notify(`${ITEMS[other].name}s ready`, 'info', other); } else G.ui.notify(other === 'tranq_arrow' ? 'You have no sedative arrows' : 'You have no plain arrows', 'info');
     }
     const arrows = G.inventory.count(this.arrowId());
     if (input.mouse.left && this.cool <= 0 && arrows > 0) {

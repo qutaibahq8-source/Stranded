@@ -1,12 +1,12 @@
 # STRANDED
 
-A storm tears your floatplane apart over the South Pacific and you go down in the lagoon of Ashfall Island, a remote volcano. Armed smugglers from the Red Tide crew have already stripped the wreck. Survive, take back the seven missing parts, refuel, repair the plane and fly out past the reef.
+A storm tears your floatplane apart over the South Pacific and you go down in the lagoon of Ashfall Island, a remote volcano. Armed smugglers from the Red Tide crew have already stripped the wreck, and they aren't the only danger: dinosaurs live here. Survive, tame them, build a base, take back the seven missing parts, refuel, repair the plane and fly out past the reef.
 
 The game runs in any desktop browser with WebGL 2, and as a desktop app for Windows, macOS and Linux (see [Desktop, Steam and Epic](#desktop-steam-and-epic)). It's built with Three.js. The models were made or prepared in Blender, and they include photo-scanned rocks, props and weapons from Poly Haven. The original models are also exported as FBX for Unreal Engine 5.
 
 ## Play
 
-The game streams about 60 MB of models, textures and voices from `dist/assets/`, so it needs a local web server. With [Node.js](https://nodejs.org) installed:
+The game streams about 75 MB of models, textures and voices from `dist/assets/`, so it needs a local web server. With [Node.js](https://nodejs.org) installed:
 
 ```bash
 npm run serve
@@ -31,9 +31,37 @@ If the frame rate drops, lower Render scale first: it's the biggest single savin
 | Reload / quick use | R / F |
 | Hotbar | 1–6 or mouse wheel · Q holsters |
 | Inventory and crafting / map | Tab or I / M |
+| Level, stats and blueprints | K |
+| Tame animals: manage / follow me / stay here | G / J / U |
+| Building: place / turn / pick up | Left mouse / R / G |
+| Riding: steer / jump or climb / descend / attack / change view / get down | W A S D and mouse / Space / C / Left mouse / V / E |
 | Pause, save, settings | Esc |
 
 With a controller: left stick moves (click it to sprint), right stick looks, **A** jumps, **B** crouches, **X** interacts or reloads, **Y** opens the inventory, **RT / LT** attack and aim, **LB / RB** change item, the D-pad uses items and opens the map, and **Menu** pauses. Menus and settings work with the D-pad or left stick, **A** and **B**. Settings → Controls has stick look speed and vibration. Button prompts switch to the controller as soon as you use it.
+
+The D-pad's right side manages a tame animal (again for follow and stay). While riding, **LB** changes the view and **X** gets down.
+
+**Animals:** seven prehistoric species live on the island, 60 or so animals at a time.
+
+| Animal | Nature | Eats | Ride it |
+| --- | --- | --- | --- |
+| Dodo | Harmless | Berries, coconuts | No |
+| Parasaurolophus | Runs away | Berries, coconuts | Fast, the first saddle you can make (level 6) |
+| Utahraptor | Hunts in packs | Meat, fish | Faster, jumps high (level 9) |
+| Triceratops | Leave it alone and it leaves you alone | Berries, coconuts | Gathers wood, fiber and berries (level 12) |
+| Pteranodon | Runs away | Fish, meat | **Flies** (level 15) |
+| Tyrannosaurus | Hunts everything | Meat | The strongest fighter (level 22) |
+| Brontosaurus | Peaceful, 23 m long | Berries, coconuts | Clears whole thickets (level 26) |
+
+- **Taming:** knock the animal out with a **Club** or **Sedative Arrows** (press R with the bow in hand to switch arrows). Each one has a favourite food: put it in the animal's pack with E and it eats by itself. Its torpor falls all the time, so keep giving it **Sedative** or it wakes up. The less you hurt it, the better it turns out.
+- **Companions** follow you, guard a place, fight at your side or carry your things. Make a saddle, put it on and ride. They gain levels too.
+- Hunters attack smugglers as readily as they attack you, and smugglers shoot back. Animals you kill can be carved for meat, hide, bone and feathers.
+
+**Levels:** everything you do gives experience, up to level 60. Each level gives a point for your body (health, stamina, lungs, food, water, carrying, strength, speed) and points for **blueprints**, which unlock new things to craft. What you carry has weight: over the limit you walk slowly.
+
+**Tools and iron:** a hatchet or axe brings more wood, a pickaxe more stone. Rust-red boulders hold iron ore. Build a **Forge** to smelt ore or scrap into ingots, then make iron tools, ammunition and the heavy saddles at a **Workbench**.
+
+**Building a base:** lay a foundation, then walls, doorways, doors, windows, ceilings, stairs, railings and a thatched roof, in wood or stone. Pieces snap together and need support: knock out what holds them up and they fall. A **Storage Chest** keeps your things, a **Bed** lets you sleep through the night and is where you wake up if you die, and **Wooden Spikes** hurt whatever runs into them. Big animals can break wooden walls; stone holds.
 
 **Flying out:** board the plane once all seven parts are installed and it holds three cans of fuel. Then:
 - Hold **W** for full throttle.
@@ -70,6 +98,7 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
 ## What's in it
 
 - **Look:**
+  - Dinosaurs sculpted for this game: every scale is part of the skin's relief, with wrinkles, scars, mud on the feet and finer detail as you come close. Their steps are planted on the ground they walk on.
   - Physically based sky and atmosphere, with aerial perspective and eye adaptation.
   - Ray-marched volumetric clouds that move with the weather.
   - Refractive water that absorbs light by depth, with real shorelines, surf and a waterfall.
@@ -102,6 +131,10 @@ Fuel cans are at the fuel depot, and you need the toolbox from the wreck to inst
   - Fishing with a rod, spear, bow or traps, with a catch log.
   - Smuggler AI with stealth, patrols, a sniper and a boss.
   - Boars and crabs.
+  - Seven prehistoric species with their own behaviour, taming, riding and flying, companions with orders.
+  - Levels, stat points, blueprints and carry weight.
+  - Base building with snapping, support and damage, storage, beds and traps.
+  - Mining, smelting and iron tools.
 - **Interface:** map and journal notes, settings (graphics, audio, controls, accessibility) and save/continue.
 - **Audio:** apart from the voices, every sound and all the music are made by code as you play. This includes bird calls, wingbeats, bats, splashes, the outboard engines, the ship's horn and a mangrove soundscape (snapping shrimp, lapping water, kingfishers by day, crickets at night), and the fishing sounds (cast, float, bite, the reel's ratchet and drag, the line snapping).
 

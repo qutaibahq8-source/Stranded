@@ -123,9 +123,9 @@ export class Dino {
     const G = this.G; by ||= kind === 'beast' ? null : G.player;
     if (this.tamed && by === G.player && kind !== 'fall') amount *= .15;                     // a slip of the hand
     if (this.lastPart === 'plate' && kind !== 'beast') amount *= .3;                          // the horned face turns blades and bullets
-    this.lastPart = null;
+    this.lastPart = null; if (kind === 'club') amount *= .35;                                   // a club stuns more than it wounds
     this.health -= amount; this.hurtT = 0;
-    if (kind === 'tranq') this.addTorpor(46, by); else if (kind === 'club') this.addTorpor(20, by);
+    if (kind === 'tranq') this.addTorpor(46, by); else if (kind === 'club') this.addTorpor(26, by);
     if (this.ko) this.eff = Math.max(.1, this.eff - amount / this.maxHealth * 1.6);
     if (by === G.player && amount > .5) G.floaters?.hit(point || this.headPos(_a), amount, kind === 'tranq' || kind === 'club');
     if (this.health <= 0) { this.die(by); return amount; }
@@ -136,7 +136,11 @@ export class Dino {
       for (const d of [this, ...(this.herd?.members || [])]) {
         if (!d.alive || d.ko || d.tamed || d.pos.distanceTo(this.pos) > 55) continue;
         if (this.sp.temper === 'skittish' || (this.sp.temper === 'docile' && d === this)) { d.fear = 7 + rnd() * 4; d.fearPos.copy(by.pos); }
-        else if (this.sp.temper !== 'docile') { d.foe = by; d.angry = 24; d.target = by; d.thinkT = 0; }
+        else if (this.sp.temper !== 'docile') {
+          // it keeps after the one it is on unless the new one is clearly nearer: many guns must not make it run to and fro
+          const T = d.target, on = T && T !== by && (T.health > 0 || T.alive) && !T.ko && T.pos.distanceTo(d.pos) < Math.max(9, by.pos.distanceTo(d.pos) * 1.35);
+          d.angry = 24; if (on) continue; d.foe = by; d.target = by; d.thinkT = 0;
+        }
       }
     } else if (by && this.tamed && by !== G.player && this.stance !== 'passive') { this.foe = by; this.angry = 14; }
     return amount;
