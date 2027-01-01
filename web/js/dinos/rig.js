@@ -54,7 +54,7 @@ export class DinoRig {
     };
     this.legs = [];
     for (const s of ['l', 'r']) this.legs.push(leg([`thigh_${s}`, `shin_${s}`, `foot_${s}`, `toes_${s}`], 'hips', 1));
-    this.quad = !!b.fingers_l;
+    this.quad = !!b.fingers_l; this.biter = /rex|raptor/.test(name);
     if (this.quad) for (const s of ['l', 'r']) this.legs.push(leg([`arm_${s}`, `fore_${s}`, `hand_${s}`, `fingers_${s}`], 'chest', -1));
     this.legLen = this.rest.thigh_l.y;               // standing hip height sets the stride
     this.headY = this.rest.head.y; this.nose = this.rest.head.z;
@@ -128,7 +128,7 @@ export class DinoRig {
     b.neck1.rotation.set(back * .4 + gz * M.graze[0] + lp * .30 + nod * .5 + A.n1 - this.alert * .10 + run * .10 + rs * .12, ly * .30 - sway * .25 + A.ny * .5 + tear, 0);
     b.neck2.rotation.set(back * .3 + gz * M.graze[1] + lp * .30 + A.n2 + idle * .4 - this.alert * .06 + run * .08 + rs * .1, ly * .34 + A.ny * .5 + idle * .6 + tear, 0);
     b.head.rotation.set(back * .3 + gz * M.graze[2] + lp * .40 - nod * .8 + A.h + idle * .3 + this.alert * .12 - run * .16, ly * .36 + A.hy + idle * .5, A.hz + idle * .3);
-    b.jaw.rotation.x = clamp(.03 + (breathe * .5 + .5) * .035 * (1 + run * 3) + chew + A.jaw, 0, 1.15);
+    b.jaw.rotation.x = clamp((this.biter ? .03 + (breathe * .5 + .5) * .035 * (1 + run * 3) : -.045 + (breathe * .5 + .5) * .014 * (1 + run * 5)) + chew + A.jaw, -.05, 1.15);   // plant eaters keep their mouths shut
     if (b.crest) b.crest.rotation.x = 0;
 
     // ---- tail: a wave that runs from the hips to the tip and swings out of a turn

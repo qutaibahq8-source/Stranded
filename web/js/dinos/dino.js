@@ -59,7 +59,17 @@ export class Dino {
     this.meshes = [];
     // every animal is a slightly different shade
     this.shade = o.shade ?? [(rnd() - .5) * .035, .82 + rnd() * .36, .80 + rnd() * .30];
-    this.root.traverse((m) => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.meshes.push(m); if (!/eye|hard/i.test(m.material.name || '')) { const h = {}; m.material.color.getHSL(h); _col.setHSL((h.h + this.shade[0] + 1) % 1, clamp(.25 * this.shade[1], 0, 1), .5); m.material.color.setRGB(1, 1, 1).lerp(_col.multiplyScalar(2), .35).multiplyScalar(this.shade[2]); closeSkin(m.material, kind); } });
+    // one skeleton for all its meshes (the clone comes with one each), and the lighter meshes for a distance
+    let bones = null; const byName = {}; this.lods = [[], [], []];
+    this.root.traverse((m) => {
+      if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+      if (m.isSkinnedMesh) { if (bones) m.skeleton = bones; else bones = m.skeleton; }
+      const k = +(/_lod([12])(_\d+)?$/.exec(m.name)?.[1] || /_lod([12])$/.exec(m.parent?.name || '')?.[1] || 0), n = m.material.name; this.lods[k].push(m);
+      if (k) { m.visible = false; if (byName[n]) { m.material.dispose(); m.material = byName[n]; } return; }
+      byName[n] = m.material; this.meshes.push(m);
+      if (!/eye|hard/i.test(n || '')) { const h = {}; m.material.color.getHSL(h); _col.setHSL((h.h + this.shade[0] + 1) % 1, clamp(.25 * this.shade[1], 0, 1), .5); m.material.color.setRGB(1, 1, 1).lerp(_col.multiplyScalar(2), .35).multiplyScalar(this.shade[2]); closeSkin(m.material, kind); }
+    });
+    if (!this.lods[1].length) this.lods = null; this.lod = 0;
     G.scene.add(this.root);
     this.bodyR = Math.max(...sp.body.map((b) => b[1])) * this.size;
     this.hipY = this.rig.rest.hips.y * this.size;
